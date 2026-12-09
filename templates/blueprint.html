@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Phase–I Blueprint &amp; Phase–II Unity Bridge — Smart AR Portfolio{% endblock %}
+
+{% block content %}
+<section class="mt-3">
+  <span class="pill">PESCE Mandya &bull; Dept. of CS&amp;E (DS) &bull; Phase–I Report Alignment</span>
+  <h1 style="margin: 10px 0 6px;">System Architecture, 8 Modules, FR/NFR &amp; Test Plan (`PT-01`–`PT-10`)</h1>
+  <p class="muted" style="max-width: 72ch;">
+    Complete mapping between your Phase–I Project Report Presentation, this live WebAR prototype, and the Phase–II Unity 3D + Vuforia Android APK integration script.
+  </p>
+
+  <!-- 8 System Modules (Slide 16) -->
+  <div class="panel mt-2">
+    <h2 style="margin-top:0;">Eight System Modules (Slide 16 — Table 5)</h2>
+    <div class="grid grid-4">
+      <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);"><span class="pill">Module 01</span><h4 style="margin:8px 0 4px;">Business Card / Marker</h4><p class="muted" style="font-size:0.82rem; margin:0;">High-contrast printable card target PNG with corner fiducials &amp; QR.</p></div>
+      <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);"><span class="pill">Module 02</span><h4 style="margin:8px 0 4px;">Image Recognition</h4><p class="muted" style="font-size:0.82rem; margin:0;">Live camera QR/target scanner + Vuforia target detection bridge.</p></div>
+      <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);"><span class="pill">Module 03</span><h4 style="margin:8px 0 4px;">AR Rendering</h4><p class="muted" style="font-size:0.82rem; margin:0;">Spatial 3D portfolio card layer + live WebAR HUD overlay.</p></div>
+      <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);"><span class="pill">Module 04</span><h4 style="margin:8px 0 4px;">Professional Profile</h4><p class="muted" style="font-size:0.82rem; margin:0;">Owner identity, role, organization, avatar, and summary.</p></div>
+      <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);"><span class="pill">Module 05</span><h4 style="margin:8px 0 4px;">Portfolio Module</h4><p class="muted" style="font-size:0.82rem; margin:0;">Categorized Core Tech Stack Skills &amp; Selected Project Demos.</p></div>
+      <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);"><span class="pill">Module 06</span><h4 style="margin:8px 0 4px;">Interactive Buttons</h4><p class="muted" style="font-size:0.82rem; margin:0;">Non-obscuring virtual buttons with dedicated detail panels &amp; return button.</p></div>
+      <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);"><span class="pill">Module 07</span><h4 style="margin:8px 0 4px;">Resume &amp; Contact</h4><p class="muted" style="font-size:0.82rem; margin:0;">Resume PDF/summary viewer, Call, Email, LinkedIn, GitHub &amp; vCard.</p></div>
+      <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);"><span class="pill">Module 08</span><h4 style="margin:8px 0 4px;">Asset &amp; Media</h4><p class="muted" style="font-size:0.82rem; margin:0;">Interactive 3D wireframe models + owner introduction video.</p></div>
+    </div>
+  </div>
+
+  <!-- Testing Plan PT-01 to PT-10 (Slide 19) -->
+  <div class="panel mt-3">
+    <h2 style="margin-top:0;">Proposed Testing Plan Matrix (`PT-01` to `PT-10`, Slide 19)</h2>
+    <div style="overflow-x:auto;">
+      <table class="matrix">
+        <thead>
+          <tr><th>Test ID</th><th>Planned Activity</th><th>Expected Outcome</th><th>WebAR Status</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>PT-01</td><td>Launch application &amp; grant camera permission</td><td>Camera view starts cleanly without error</td><td><span class="pill pill-emerald">Verified (/scanner)</span></td></tr>
+          <tr><td>PT-02</td><td>Present registered card / QR target to camera</td><td>Configured target recognized accurately</td><td><span class="pill pill-emerald">Verified</span></td></tr>
+          <tr><td>PT-03</td><td>Move card while in view / tilt interaction</td><td>Digital portfolio stays aligned</td><td><span class="pill pill-emerald">Verified</span></td></tr>
+          <tr><td>PT-04</td><td>Target loss &amp; manual/upload fallback</td><td>Graceful recovery &amp; fallback lookup</td><td><span class="pill pill-emerald">Verified (FR-12)</span></td></tr>
+          <tr><td>PT-05</td><td>Select virtual category buttons</td><td>Assigned panel / destination opens</td><td><span class="pill pill-emerald">Verified</span></td></tr>
+          <tr><td>PT-06</td><td>Open Profile &amp; Skills sections</td><td>Identity &amp; tech stack chips display</td><td><span class="pill pill-emerald">Verified</span></td></tr>
+          <tr><td>PT-07</td><td>Open selected Project entry</td><td>Description, tech &amp; demo link display</td><td><span class="pill pill-emerald">Verified</span></td></tr>
+          <tr><td>PT-08</td><td>Select Resume or Contact links</td><td>Resume / vCard / links open properly</td><td><span class="pill pill-emerald">Verified</span></td></tr>
+          <tr><td>PT-09</td><td>Varying lighting &amp; viewing angles</td><td>Observed + fallback lookup available</td><td><span class="pill pill-amber">Phase-II Field Test</span></td></tr>
+          <tr><td>PT-10</td><td>Execute Unity + Vuforia APK on Android</td><td>Core AR tracking &amp; API sync work on device</td><td><span class="pill pill-amber">Phase-II APK Target</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Phase-II Unity C# Bridge -->
+  <div class="panel mt-3">
+    <div class="flex-between mb-2">
+      <div>
+        <h2 style="margin:0;">Phase–II Unity 3D + Vuforia C# Client (`ARPortfolioClient.cs`)</h2>
+        <p class="muted" style="margin:4px 0 0;">Attach this script to your Vuforia ImageTarget in Unity so Android builds pull live Profiles, Skills, Projects &amp; Resume from this backend.</p>
+      </div>
+      <button type="button" id="copy-cs-btn" class="btn btn-primary btn-sm">Copy C# Script</button>
+    </div>
+    <pre id="unity-cs-code" style="overflow-x:auto; padding:16px; border-radius:12px; background:rgba(6,3,20,0.85); border:1px solid var(--border); font-size:0.82rem; line-height:1.45; color:#e2e8f0;">{{ unity_cs }}</pre>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById("copy-cs-btn").onclick = async () => {
+    const code = document.getElementById("unity-cs-code").textContent;
+    await navigator.clipboard.writeText(code);
+    ARCardApp.toast("Copied ARPortfolioClient.cs!");
+  };
+</script>
+{% endblock %}

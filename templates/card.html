@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+{% block title %}{{ card.name }} ({{ card.card_id }}) — Smart AR Portfolio{% endblock %}
+
+{% block content %}
+<section class="mt-3">
+  <div class="flex-between mb-2">
+    <div>
+      <span class="pill">Augmented Reality Portfolio Layer &bull; {{ card.card_id }}</span>
+      <h1 style="margin: 8px 0 4px;">{{ card.name }}</h1>
+      <p class="muted" style="margin: 0;">{{ card.designation }}{% if card.company %} &bull; {{ card.company }}{% endif %}</p>
+    </div>
+    <div class="flex gap-1" style="flex-wrap:wrap;">
+      <a href="/scanner?card={{ card.card_id }}" class="btn btn-primary">View in AR Camera</a>
+      {% if not card.locked %}
+      <button type="button" class="btn btn-emerald save-vcard-btn" id="top-vcard-btn">Save Contact (.vcf)</button>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid grid-2" style="grid-template-columns: 1.25fr 0.9fr; align-items: start;">
+    <!-- Left: Spatial AR Card + Virtual Controls + Dedicated Category Panels (Slide 1 & 17) -->
+    <div class="grid" style="gap: 18px;">
+      <div class="ar-stage">
+        <div id="main-spatial-card" class="spatial-card theme-{{ card.template }}">
+          <span class="fiducial fid-tl"></span>
+          <span class="fiducial fid-tr"></span>
+          <span class="fiducial fid-bl"></span>
+          <span class="fiducial fid-br"></span>
+
+          <div class="flex-between">
+            <span class="pill">TARGET {{ card.card_id }}</span>
+            {% if card.locked %}
+              <span class="pill pill-amber">&#128274; SECURITY PIN REQUIRED</span>
+            {% else %}
+              <span class="pill pill-emerald">AR PORTFOLIO ACTIVE</span>
+            {% endif %}
+          </div>
+
+          <div class="flex gap-2 mt-2" style="align-items: center;">
+            {% if card.avatar_url and not card.locked %}
+              <img src="{{ card.avatar_url }}" class="avatar-circle" alt="{{ card.name }}" />
+            {% else %}
+              <div class="avatar-circle" id="initials-avatar">AR</div>
+            {% endif %}
+            <div>
+              <h2 style="margin: 0;">{{ card.name }}</h2>
+              {% if card.designation %}
+                <div style="color: var(--card-accent, var(--accent)); font-weight: 700;">{{ card.designation }}</div>
+              {% endif %}
+              {% if card.company %}
+                <div style="color: var(--card-muted, var(--muted));">{{ card.company }}</div>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if card.locked %}
+            <div class="panel mt-2" style="background: rgba(11, 7, 30, 0.72); padding: 18px;">
+              <h3 style="margin: 0 0 6px;">&#128274; Privacy Gate (NFR-08)</h3>
+              <p class="muted" style="margin: 0 0 12px; font-size: 0.9rem;">
+                Profile summary, skills, projects, resume, and contact actions are protected. Enter the owner's access PIN to unlock this AR portfolio.
+              </p>
+              <form id="unlock-card-form" class="flex gap-1" style="flex-wrap:wrap;">
+                <input id="unlock-passcode" type="text" inputmode="numeric" class="input" style="flex:1; min-width:180px; letter-spacing:0.15em;" placeholder="Enter card access PIN" required autocomplete="one-time-code" />
+                <button type="submit" class="btn btn-primary">Unlock Portfolio</button>
+              </form>
+              <div id="unlock-error" class="mt-1 hidden" style="color: var(--danger); font-size: 0.88rem;"></div>
+            </div>
+          {% else %}
+            <p class="mt-2" style="color: var(--card-muted, var(--muted)); margin-bottom: 0;">{{ card.bio }}</p>
+
+            <!-- Virtual Buttons (Module 06 / Slide 17 non-obscuring category controls) -->
+            <div class="virtual-btn-grid">
+              <button type="button" class="vbtn active" data-tab="overview"><span>&#128100;</span><span>Profile</span></button>
+              <button type="button" class="vbtn" data-tab="skills" data-ev="click_skills"><span>&#9889;</span><span>Skills</span></button>
+              <button type="button" class="vbtn" data-tab="projects" data-ev="click_projects"><span>&#128188;</span><span>Projects</span></button>
+              <button type="button" class="vbtn" data-tab="resume" data-ev="click_resume"><span>&#128196;</span><span>Resume</span></button>
+              <button type="button" class="vbtn" data-tab="assets"><span>&#129482;</span><span>3D &amp; Media</span></button>
+              <button type="button" class="vbtn" data-tab="contact"><span>&#128222;</span><span>Contact</span></button>
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if not card.locked %}
+      <!-- Dedicated Detail Panels with Explicit Return Path (Slide 17 Interaction Design) -->
+      <div id="panel-overview" class="panel tab-panel">
+        <div class="flex-between mb-2">
+          <h3 style="margin:0;">Profile &amp; Summary (Module 04)</h3>
+          <span class="pill">AR Card Overview</span>
+        </div>
+        <p class="muted">{{ card.bio or "No summary provided." }}</p>
+        <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
+          {% if card.phone %}<a href="tel:{{ card.phone }}" class="btn btn-primary btn-sm tracked-action" data-ev="click_phone">&#128222; Call</a>{% endif %}
+          {% if card.email %}<a href="mailto:{{ card.email }}" class="btn btn-sm tracked-action" data-ev="click_email">&#9993; Email</a>{% endif %}
+          {% if card.linkedin %}<a href="{{ card.linkedin }}" target="_blank" rel="noopener" class="btn btn-sm tracked-action" data-ev="click_linkedin">LinkedIn</a>{% endif %}
+          {% if card.github %}<a href="{{ card.github }}" target="_blank" rel="noopener" class="btn btn-sm tracked-action" data-ev="click_github">GitHub</a>{% endif %}
+        </div>
+      </div>
+
+      <div id="panel-skills" class="panel tab-panel hidden">
+        <div class="flex-between mb-2">
+          <h3 style="margin:0;">Core Tech Stack &amp; Skills (Module 05 / FR-06)</h3>
+          <button type="button" class="btn btn-sm return-main-btn">&larr; Return to AR Card View</button>
+        </div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          {% if card.skills %}
+            {% for s in card.skills %}
+              <span class="skill-chip">{{ s }}</span>
+            {% endfor %}
+          {% else %}
+            <span class="muted">No skills listed yet.</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div id="panel-projects" class="panel tab-panel hidden">
+        <div class="flex-between mb-2">
+          <h3 style="margin:0;">Selected Projects &amp; Demos (Module 05 / FR-06)</h3>
+          <button type="button" class="btn btn-sm return-main-btn">&larr; Return to AR Card View</button>
+        </div>
+        <div class="grid" style="gap:12px;">
+          {% if card.portfolio %}
+            {% for item in card.portfolio %}
+            <div class="panel" style="padding:14px; background:rgba(11,7,30,0.55);">
+              <div class="flex-between">
+                <strong>{{ item.title }}</strong>
+                {% if item.url %}
+                  <a href="{{ item.url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm tracked-action" data-ev="click_portfolio">Open Demo / Repo</a>
+                {% endif %}
+              </div>
+              {% if item.tech %}<div class="pill pill-cyan mt-1">{{ item.tech }}</div>{% endif %}
+              {% if item.description %}<p class="muted mt-1" style="margin-bottom:0; font-size:0.88rem;">{{ item.description }}</p>{% endif %}
+            </div>
+            {% endfor %}
+          {% else %}
+            <span class="muted">No projects added yet.</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div id="panel-resume" class="panel tab-panel hidden">
+        <div class="flex-between mb-2">
+          <h3 style="margin:0;">Resume &amp; Credentials (Module 07 / FR-07)</h3>
+          <button type="button" class="btn btn-sm return-main-btn">&larr; Return to AR Card View</button>
+        </div>
+        {% if card.resume_summary %}
+          <p class="muted" style="white-space:pre-line;">{{ card.resume_summary }}</p>
+        {% else %}
+          <p class="muted">Academic &amp; professional profile summary for {{ card.name }}.</p>
+        {% endif %}
+        {% if card.resume_url %}
+          <a href="{{ card.resume_url }}" target="_blank" rel="noopener" class="btn btn-emerald btn-sm tracked-action" data-ev="click_resume">Open Full Resume Document</a>
+        {% else %}
+          <div class="pill">No external PDF uploaded — add Resume URL/PDF in Studio</div>
+        {% endif %}
+      </div>
+
+      <div id="panel-assets" class="panel tab-panel hidden">
+        <div class="flex-between mb-2">
+          <h3 style="margin:0;">3D Asset &amp; Intro Media (Module 08 / FR-10)</h3>
+          <button type="button" class="btn btn-sm return-main-btn">&larr; Return to AR Card View</button>
+        </div>
+        <p class="muted" style="font-size:0.85rem;">Drag to rotate the live 3D model ({{ card.model_preset }}):</p>
+        <canvas id="card-3d-canvas" width="440" height="240" style="width:100%; max-width:440px; border-radius:14px; background:rgba(6,3,20,0.75); border:1px solid var(--border); cursor:grab;"></canvas>
+        {% if card.video_url %}
+          <h4 class="mt-2" style="margin-bottom:8px;">Introduction Video</h4>
+          <video src="{{ card.video_url }}" controls style="width:100%; border-radius:12px;" id="intro-video"></video>
+        {% endif %}
+      </div>
+
+      <div id="panel-contact" class="panel tab-panel hidden">
+        <div class="flex-between mb-2">
+          <h3 style="margin:0;">Contact &amp; Networking Links (Module 07 / FR-08)</h3>
+          <button type="button" class="btn btn-sm return-main-btn">&larr; Return to AR Card View</button>
+        </div>
+        <div class="grid" style="gap:8px; font-size:0.92rem;">
+          {% if card.phone %}<div><span class="muted">Phone:</span> <a href="tel:{{ card.phone }}" class="tracked-action" data-ev="click_phone">{{ card.phone }}</a></div>{% endif %}
+          {% if card.email %}<div><span class="muted">Email:</span> <a href="mailto:{{ card.email }}" class="tracked-action" data-ev="click_email">{{ card.email }}</a></div>{% endif %}
+          {% if card.location %}<div><span class="muted">Location:</span> <a href="https://www.google.com/maps/search/?api=1&query={{ card.location | urlencode }}" target="_blank" rel="noopener" class="tracked-action" data-ev="click_location">{{ card.location }}</a></div>{% endif %}
+          {% if card.website %}<div><span class="muted">Website:</span> <a href="{{ card.website }}" target="_blank" rel="noopener" class="tracked-action" data-ev="click_website">{{ card.website }}</a></div>{% endif %}
+          {% if card.linkedin %}<div><span class="muted">LinkedIn:</span> <a href="{{ card.linkedin }}" target="_blank" rel="noopener" class="tracked-action" data-ev="click_linkedin">{{ card.linkedin }}</a></div>{% endif %}
+          {% if card.github %}<div><span class="muted">GitHub:</span> <a href="{{ card.github }}" target="_blank" rel="noopener" class="tracked-action" data-ev="click_github">{{ card.github }}</a></div>{% endif %}
+        </div>
+        <div class="mt-2">
+          <button type="button" class="btn btn-emerald btn-sm save-vcard-btn">&#128190; Save Contact (.vcf)</button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Right: Printed AR Image Target + Live 3D Preview -->
+    <div class="grid" style="gap: 18px;">
+      <div class="panel">
+        <h3 style="margin-top:0;">Printed AR Image Target (Module 01)</h3>
+        <p class="muted" style="font-size:0.85rem;">High-contrast marker card with QR &amp; corner fiducials for camera recognition.</p>
+        <img src="/api/cards/{{ card.card_id }}/printable.png" alt="Printed AR Image Target" style="width:100%; border-radius:12px; border:1px solid var(--border);" />
+        <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
+          <a href="/api/cards/{{ card.card_id }}/printable.png" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Open Printable Target</a>
+          <a href="/api/cards/{{ card.card_id }}/qr.png" target="_blank" rel="noopener" class="btn btn-sm">QR Code PNG</a>
+        </div>
+      </div>
+
+      {% if not card.locked %}
+      <div class="panel">
+        <h3 style="margin-top:0;">Interactive 3D Asset Preview</h3>
+        <canvas id="side-3d-canvas" width="360" height="200" style="width:100%; border-radius:12px; background:rgba(6,3,20,0.75); border:1px solid var(--border); cursor:grab;"></canvas>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const CARD_DATA = {{ card | tojson }};
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!CARD_DATA.locked) {
+      ARCardApp.cacheCard(CARD_DATA);
+      ARCardApp.render3DAsset(document.getElementById("side-3d-canvas"), CARD_DATA.model_preset || "polyhedron");
+      ARCardApp.render3DAsset(document.getElementById("card-3d-canvas"), CARD_DATA.model_preset || "polyhedron");
+    }
+    ARCardApp.attachTilt(document.getElementById("main-spatial-card"));
+
+    const avatar = document.getElementById("initials-avatar");
+    if (avatar) avatar.textContent = ARCardApp.initials(CARD_DATA.name);
+
+    const src = new URLSearchParams(window.location.search).get("src") || "direct";
+
+    const unlockForm = document.getElementById("unlock-card-form");
+    if (unlockForm) {
+      unlockForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const errBox = document.getElementById("unlock-error");
+        errBox.classList.add("hidden");
+        try {
+          await ARCardApp.api(`/api/cards/${encodeURIComponent(CARD_DATA.card_id)}/unlock`, {
+            method: "POST",
+            body: JSON.stringify({
+              passcode: document.getElementById("unlock-passcode").value,
+              source: src,
+            }),
+          });
+          window.location.reload();
+        } catch (err) {
+          errBox.textContent = err.message;
+          errBox.classList.remove("hidden");
+        }
+      });
+    }
+
+    function activateTab(tabName) {
+      document.querySelectorAll(".vbtn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `panel-${tabName}`));
+    }
+
+    document.querySelectorAll(".vbtn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activateTab(btn.dataset.tab);
+        if (btn.dataset.ev) ARCardApp.recordEvent(CARD_DATA.card_id, btn.dataset.ev, src);
+      });
+    });
+
+    document.querySelectorAll(".return-main-btn").forEach((btn) => {
+      btn.addEventListener("click", () => activateTab("overview"));
+    });
+
+    document.querySelectorAll(".save-vcard-btn").forEach((btn) => {
+      btn.addEventListener("click", () => ARCardApp.downloadVCard(CARD_DATA, src));
+    });
+
+    document.querySelectorAll(".tracked-action").forEach((el) => {
+      el.addEventListener("click", () => ARCardApp.recordEvent(CARD_DATA.card_id, el.dataset.ev, src));
+    });
+
+    const vid = document.getElementById("intro-video");
+    if (vid) {
+      vid.addEventListener("play", () => ARCardApp.recordEvent(CARD_DATA.card_id, "click_video", src), { once: true });
+    }
+  });
+</script>
+{% endblock %}
