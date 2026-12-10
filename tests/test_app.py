@@ -112,6 +112,54 @@ class SmartARPortfolioTests(unittest.TestCase):
         all_ids = [c["card_id"] for c in self.client.get("/api/cards").get_json()["cards"]]
         self.assertIn("AR105", all_ids)
 
+    def test_admin_rbac_and_moderation(self) -> None:
+        # Unauthenticated cannot access admin
+        self.assertEqual(self.client.get("/api/admin/overview").status_code, 401)
+        self.assertEqual(self.client.get("/admin").status_code, 401)
+
+        # Standard user (Harsha) gets 403 Forbidden
+        user_client = self.app.test_client()
+        self.assertEqual(
+            user_client.post(
+                "/api/auth/login",
+                json={"email": "harsha@pesce.example", "password": "harsha123"},
+            ).status_code,
+            200,
+        )
+        self.assertEqual(user_client.get("/api/admin/overview").status_code, 403)
+        self.assertEqual(user_client.get("/admin").status_code, 403)
+        self.assertEqual(
+            user_client.patch("/api/admin/cards/AR101/visibility", json={"is_public": False}).status_code,
+            403,
+        )
+
+        # Admin (S Sahana) gets full access
+        admin_client = self.app.test_client()
+        login_res = admin_client.post(
+            "/api/auth/login",
+            json={"email": "sahana@pesce.example", "password": "sahana123"},
+        )
+        self.assertEqual(login_res.status_code, 200)
+        self.assertEqual(login_res.get_json()["user"]["role"], "admin")
+        self.assertEqual(admin_client.get("/admin").status_code, 200)
+
+        overview = admin_client.get("/api/admin/overview")
+        self.assertEqual(overview.status_code, 200)
+        data = overview.get_json()
+        self.assertGreaterEqual(data["system"]["total_users"], 4)
+        self.assertGreaterEqual(data["system"]["total_cards"], 4)
+
+        # Toggle AR102 visibility
+        vis = admin_client.patch("/api/admin/cards/AR102/visibility", json={"is_public": False})
+        self.assertEqual(vis.status_code, 200)
+        self.assertFalse(vis.get_json()["is_public"])
+
+        # Promote Harsha (user #2) then restore
+        harsha_id = next(u["id"] for u in data["users"] if u["email"] == "harsha@pesce.example")
+        prom = admin_client.patch(f"/api/admin/users/{harsha_id}/role", json={"role": "admin"})
+        self.assertEqual(prom.status_code, 200)
+        self.assertEqual(prom.get_json()["role"], "admin")
+
 
 if __name__ == "__main__":
     unittest.main()
