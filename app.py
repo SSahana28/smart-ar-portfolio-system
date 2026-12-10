@@ -28,6 +28,7 @@ from werkzeug.utils import secure_filename
 from backend.db import (
     BASE_DIR,
     generate_next_card_id,
+    get_admin_emails,
     get_connection,
     get_db_path,
     init_db,
@@ -186,7 +187,7 @@ def _sanitize_portfolio(items: Any) -> list[dict[str, str]]:
 
 
 def _current_user() -> dict[str, Any] | None:
-    """Return the authenticated user dict for the active session, or None."""
+    """Return the authenticated user dict (including RBAC role) for the active session, or None."""
     user_id = session.get("user_id")
     user_email = session.get("user_email")
     if not user_id:
@@ -194,17 +195,17 @@ def _current_user() -> dict[str, Any] | None:
     with get_connection() as conn:
         if user_email:
             row = conn.execute(
-                "SELECT id, name, email, created_at FROM users WHERE id = ? AND email = ?",
+                "SELECT id, name, email, role, created_at FROM users WHERE id = ? AND email = ?",
                 (user_id, user_email),
             ).fetchone()
             if not row:
                 row = conn.execute(
-                    "SELECT id, name, email, created_at FROM users WHERE email = ?",
+                    "SELECT id, name, email, role, created_at FROM users WHERE email = ?",
                     (user_email,),
                 ).fetchone()
         else:
             row = conn.execute(
-                "SELECT id, name, email, created_at FROM users WHERE id = ?",
+                "SELECT id, name, email, role, created_at FROM users WHERE id = ?",
                 (user_id,),
             ).fetchone()
     if not row:
@@ -212,6 +213,16 @@ def _current_user() -> dict[str, Any] | None:
         session.pop("user_email", None)
         return None
     return dict(row)
+
+
+def _require_admin() -> tuple[dict[str, Any] | None, tuple[Response, int] | None]:
+    """Enforce Developer / Admin role for administrative APIs."""
+    user = _current_user()
+    if not user:
+        return None, (jsonify({"error": "Authentication required."}), 401)
+    if user.get("role") != "admin":
+        return None, (jsonify({"error": "Developer / Admin role required."}), 403)
+    return user, None
 
 
 def _get_card_row_or_404(card_id: str) -> Any:
@@ -305,6 +316,15 @@ def blueprint_page() -> str:
     return render_template("blueprint.html", unity_cs=unity_cs)
 
 
+@app.route("/admin")
+def admin_page() -> tuple[str, int] | str:
+    """Render the Developer / Admin portal (enforcing RBAC)."""
+    user = _current_user()
+    if not user or user.get("role") != "admin":
+        return render_template("admin.html", forbidden=True), (403 if user else 401)
+    return render_template("admin.html", forbidden=False)
+
+
 @app.route("/card/<card_id>")
 def card_viewer_page(card_id: str) -> str:
     """Render the interactive 3D AR Portfolio Layer with virtual category buttons."""
@@ -351,21 +371,22 @@ def api_auth_register() -> tuple[Response, int] | Response:
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters."}), 400
 
+    role = "admin" if email in get_admin_emails() else "user"
     with get_connection() as conn:
         existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
         if existing:
             return jsonify({"error": "An account with this email already exists."}), 409
         user_id = insert_returning_id(
             conn,
-            "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-            (name, email, generate_password_hash(password), utc_now_iso()),
+            "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
+            (name, email, generate_password_hash(password), role, utc_now_iso()),
         )
         conn.commit()
 
     session.pop("unlocked_cards", None)
     session["user_id"] = user_id
     session["user_email"] = email
-    return jsonify({"user": {"id": user_id, "name": name, "email": email}}), 201
+    return jsonify({"user": {"id": user_id, "name": name, "email": email, "role": role}}), 201
 
 
 @app.route("/api/auth/login", methods=["POST"])
@@ -383,7 +404,8 @@ def api_auth_login() -> tuple[Response, int] | Response:
     session.pop("unlocked_cards", None)
     session["user_id"] = row["id"]
     session["user_email"] = row["email"]
-    return jsonify({"user": {"id": row["id"], "name": row["name"], "email": row["email"]}})
+    role = row["role"] if "role" in row.keys() else "user"
+    return jsonify({"user": {"id": row["id"], "name": row["name"], "email": row["email"], "role": role}})
 
 
 @app.route("/api/auth/logout", methods=["POST"])
@@ -794,6 +816,178 @@ def api_card_analytics(card_id: str) -> Response:
             "recent": [dict(r) for r in recent_rows],
         }
     )
+
+
+# ---------------------------------------------------------------------------
+# Developer / Admin RBAC API
+# ---------------------------------------------------------------------------
+
+
+@app.route("/api/admin/overview", methods=["GET"])
+def api_admin_overview() -> tuple[Response, int] | Response:
+    """Return system-wide users, cards, telemetry, and database engine status for admins."""
+    _, err = _require_admin()
+    if err:
+        return err
+
+    with get_connection() as conn:
+        users_rows = conn.execute(
+            """
+            SELECT u.id, u.name, u.email, u.role, u.created_at, COUNT(c.id) AS card_count
+            FROM users u
+            LEFT JOIN cards c ON c.user_id = u.id
+            GROUP BY u.id, u.name, u.email, u.role, u.created_at
+            ORDER BY u.id ASC
+            """
+        ).fetchall()
+
+        cards_rows = conn.execute(
+            """
+            SELECT c.card_id, c.name, c.designation, c.company, c.is_public,
+                   c.passcode_hash, c.updated_at, u.name AS owner_name, u.email AS owner_email
+            FROM cards c
+            JOIN users u ON u.id = c.user_id
+            ORDER BY c.id ASC
+            """
+        ).fetchall()
+
+        ev_counts = conn.execute(
+            "SELECT event_type, COUNT(*) AS cnt FROM analytics_events GROUP BY event_type"
+        ).fetchall()
+
+        card_ev_rows = conn.execute(
+            """
+            SELECT card_id,
+                   SUM(CASE WHEN event_type IN ('scan','view') THEN 1 ELSE 0 END) AS scans,
+                   SUM(CASE WHEN event_type LIKE 'click_%' THEN 1 ELSE 0 END) AS clicks
+            FROM analytics_events
+            GROUP BY card_id
+            """
+        ).fetchall()
+
+        recent_events = conn.execute(
+            "SELECT card_id, event_type, source, created_at FROM analytics_events ORDER BY id DESC LIMIT 25"
+        ).fetchall()
+
+    ev_map = {r["event_type"]: r["cnt"] for r in ev_counts}
+    card_stats = {r["card_id"]: {"scans": r["scans"] or 0, "clicks": r["clicks"] or 0} for r in card_ev_rows}
+
+    cards_out = []
+    for r in cards_rows:
+        st = card_stats.get(r["card_id"], {"scans": 0, "clicks": 0})
+        cards_out.append(
+            {
+                "card_id": r["card_id"],
+                "name": r["name"],
+                "designation": r["designation"],
+                "company": r["company"],
+                "owner_name": r["owner_name"],
+                "owner_email": r["owner_email"],
+                "is_public": bool(r["is_public"]),
+                "is_protected": bool(r["passcode_hash"]),
+                "scans": st["scans"],
+                "clicks": st["clicks"],
+                "updated_at": r["updated_at"],
+            }
+        )
+
+    return jsonify(
+        {
+            "system": {
+                "database_engine": "PostgreSQL (Shared Cloud DB)" if using_postgres() else "SQLite (Local)",
+                "serverless": bool(os.environ.get("VERCEL")),
+                "total_users": len(users_rows),
+                "total_cards": len(cards_out),
+                "public_cards": sum(1 for c in cards_out if c["is_public"]),
+                "protected_cards": sum(1 for c in cards_out if c["is_protected"]),
+                "total_scans": ev_map.get("scan", 0) + ev_map.get("view", 0),
+                "total_clicks": sum(v for k, v in ev_map.items() if k.startswith("click_")),
+                "unlock_success": ev_map.get("unlock_success", 0),
+                "unlock_failed": ev_map.get("unlock_failed", 0),
+            },
+            "users": [dict(r) for r in users_rows],
+            "cards": cards_out,
+            "recent_events": [dict(r) for r in recent_events],
+        }
+    )
+
+
+@app.route("/api/admin/users/<int:target_id>/role", methods=["PATCH"])
+def api_admin_update_user_role(target_id: int) -> tuple[Response, int] | Response:
+    """Promote or demote a user between 'admin' and 'user'."""
+    admin_user, err = _require_admin()
+    if err:
+        return err
+
+    data = request.get_json(silent=True) or {}
+    new_role = str(data.get("role") or "").strip().lower()
+    if new_role not in {"admin", "user"}:
+        return jsonify({"error": "Role must be 'admin' or 'user'."}), 400
+    if target_id == admin_user["id"] and new_role != "admin":
+        return jsonify({"error": "You cannot remove your own admin role."}), 400
+
+    with get_connection() as conn:
+        row = conn.execute("SELECT id FROM users WHERE id = ?", (target_id,)).fetchone()
+        if not row:
+            return jsonify({"error": "User not found."}), 404
+        conn.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, target_id))
+        conn.commit()
+    return jsonify({"id": target_id, "role": new_role})
+
+
+@app.route("/api/admin/users/<int:target_id>", methods=["DELETE"])
+def api_admin_delete_user(target_id: int) -> tuple[Response, int] | Response:
+    """Delete a non-self user account and cascade-delete their cards."""
+    admin_user, err = _require_admin()
+    if err:
+        return err
+    if target_id == admin_user["id"]:
+        return jsonify({"error": "You cannot delete your own active admin account."}), 400
+
+    with get_connection() as conn:
+        row = conn.execute("SELECT id FROM users WHERE id = ?", (target_id,)).fetchone()
+        if not row:
+            return jsonify({"error": "User not found."}), 404
+        card_ids = [r["card_id"] for r in conn.execute("SELECT card_id FROM cards WHERE user_id = ?", (target_id,)).fetchall()]
+        for cid in card_ids:
+            conn.execute("DELETE FROM analytics_events WHERE card_id = ?", (cid,))
+        conn.execute("DELETE FROM users WHERE id = ?", (target_id,))
+        conn.commit()
+    return jsonify({"deleted_user_id": target_id})
+
+
+@app.route("/api/admin/cards/<card_id>/visibility", methods=["PATCH"])
+def api_admin_card_visibility(card_id: str) -> tuple[Response, int] | Response:
+    """Toggle public directory visibility for any card."""
+    _, err = _require_admin()
+    if err:
+        return err
+
+    row = _get_card_row_or_404(card_id)
+    data = request.get_json(silent=True) or {}
+    is_public = bool(data.get("is_public", not bool(row["is_public"])))
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE cards SET is_public = ?, updated_at = ? WHERE card_id = ?",
+            (1 if is_public else 0, utc_now_iso(), row["card_id"]),
+        )
+        conn.commit()
+    return jsonify({"card_id": row["card_id"], "is_public": is_public})
+
+
+@app.route("/api/admin/cards/<card_id>", methods=["DELETE"])
+def api_admin_delete_card(card_id: str) -> tuple[Response, int] | Response:
+    """Allow an admin/developer to moderate and remove any card."""
+    _, err = _require_admin()
+    if err:
+        return err
+
+    row = _get_card_row_or_404(card_id)
+    with get_connection() as conn:
+        conn.execute("DELETE FROM cards WHERE card_id = ?", (row["card_id"],))
+        conn.execute("DELETE FROM analytics_events WHERE card_id = ?", (row["card_id"],))
+        conn.commit()
+    return jsonify({"deleted": row["card_id"]})
 
 
 if __name__ == "__main__":
