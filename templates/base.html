@@ -22,12 +22,18 @@
         <a href="/card/AR101" class="nav-link {% if request.path.startswith('/card/') %}active{% endif %}">Sample AR Portfolio</a>
         <a href="/blueprint" class="nav-link {% if request.path == '/blueprint' %}active{% endif %}">Phase–I Blueprint</a>
         <a href="/account" class="nav-link {% if request.path == '/account' %}active{% endif %}">Account</a>
+        {% if current_user and current_user.role == 'admin' %}
+        <a href="/admin" class="nav-link {% if request.path == '/admin' %}active{% endif %}">Admin Portal</a>
+        {% endif %}
       </nav>
       <div class="flex gap-1" style="align-items:center; flex-wrap:wrap;">
         {% if current_user %}
           <a href="/account" class="pill pill-emerald" title="Active individual account">
             &#128100; {{ current_user.name }} ({{ current_user.email }})
           </a>
+          {% if current_user.role == 'admin' %}
+            <a href="/admin" class="pill pill-cyan">ADMIN</a>
+          {% endif %}
           <button type="button" id="nav-logout-btn" class="btn btn-sm">Switch / Sign Out</button>
         {% else %}
           <a href="/account" class="pill pill-amber">

@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}Developer &amp; Admin Portal — Smart AR Portfolio System{% endblock %}
+
+{% block content %}
+<section class="mt-3">
+  {% if forbidden %}
+  <div class="panel">
+    <span class="pill pill-amber">&#128274; Restricted Access (RBAC)</span>
+    <h1 style="margin:10px 0 6px;">Developer / Admin Role Required</h1>
+    <p class="muted">
+      Only accounts with the <strong>admin</strong> role can access system telemetry, user management, and card moderation.
+      {% if current_user %}
+        You are currently signed in as <strong>{{ current_user.name }}</strong> (role: <code>{{ current_user.role }}</code>).
+      {% else %}
+        Please sign in with an administrator account first.
+      {% endif %}
+    </p>
+    <div class="flex gap-1 mt-2">
+      <a href="/account" class="btn btn-primary">Switch / Sign In Account</a>
+      <a href="/" class="btn">Return to Hub</a>
+    </div>
+  </div>
+  {% else %}
+  <div class="flex-between mb-2">
+    <div>
+      <span class="pill pill-cyan">&#128736; Developer / Admin RBAC Console</span>
+      <h1 style="margin:8px 0 4px;">System Administration &amp; Telemetry</h1>
+      <p class="muted" style="margin:0;">Monitor database health, manage user roles, moderate registered cards, and review failed PIN alerts.</p>
+    </div>
+    <button type="button" id="refresh-admin-btn" class="btn btn-primary btn-sm">Refresh Live Data</button>
+  </div>
+
+  <!-- System Metrics -->
+  <div class="grid grid-4 mt-2">
+    <div class="panel" style="padding:16px;">
+      <div class="muted" style="font-size:0.8rem;">Database Engine</div>
+      <div id="adm-db" style="font-size:1.15rem; font-weight:800; color:var(--cyan); margin-top:4px;">Loading...</div>
+    </div>
+    <div class="panel" style="padding:16px;">
+      <div class="muted" style="font-size:0.8rem;">Registered Users / Cards</div>
+      <div id="adm-counts" style="font-size:1.55rem; font-weight:800; color:var(--emerald); margin-top:2px;">0 / 0</div>
+    </div>
+    <div class="panel" style="padding:16px;">
+      <div class="muted" style="font-size:0.8rem;">Total Scans &amp; Clicks</div>
+      <div id="adm-traffic" style="font-size:1.55rem; font-weight:800; color:var(--accent); margin-top:2px;">0 / 0</div>
+    </div>
+    <div class="panel" style="padding:16px;">
+      <div class="muted" style="font-size:0.8rem;">Security Unlock (OK / Failed)</div>
+      <div id="adm-sec" style="font-size:1.55rem; font-weight:800; color:var(--danger); margin-top:2px;">0 / 0</div>
+    </div>
+  </div>
+
+  <!-- Users & Role Management -->
+  <div class="panel mt-3">
+    <h2 style="margin-top:0;">User Accounts &amp; Role Assignment</h2>
+    <div style="overflow-x:auto;">
+      <table class="matrix">
+        <thead>
+          <tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Cards</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="adm-users-body">
+          <tr><td colspan="6" class="muted">Loading users...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Card Moderation -->
+  <div class="panel mt-3">
+    <h2 style="margin-top:0;">All AR Portfolio Cards Moderation</h2>
+    <div style="overflow-x:auto;">
+      <table class="matrix">
+        <thead>
+          <tr><th>Card ID</th><th>Title</th><th>Owner</th><th>Visibility</th><th>Privacy</th><th>Scans / Clicks</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="adm-cards-body">
+          <tr><td colspan="7" class="muted">Loading cards...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Security & Telemetry Feed -->
+  <div class="panel mt-3">
+    <h2 style="margin-top:0;">Recent Security &amp; Telemetry Events</h2>
+    <div style="overflow-x:auto;">
+      <table class="matrix">
+        <thead>
+          <tr><th>Card ID</th><th>Event</th><th>Source</th><th>Timestamp (UTC)</th></tr>
+        </thead>
+        <tbody id="adm-events-body">
+          <tr><td colspan="4" class="muted">Loading events...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if not forbidden %}
+<script>
+  const CURRENT_ADMIN_ID = {{ current_user.id if current_user else 'null' }};
+
+  async function loadAdminData() {
+    try {
+      const data = await ARCardApp.api("/api/admin/overview");
+      const s = data.system;
+      document.getElementById("adm-db").textContent = s.database_engine;
+      document.getElementById("adm-counts").textContent = `${s.total_users} / ${s.total_cards}`;
+      document.getElementById("adm-traffic").textContent = `${s.total_scans} / ${s.total_clicks}`;
+      document.getElementById("adm-sec").textContent = `${s.unlock_success} / ${s.unlock_failed}`;
+
+      const uBody = document.getElementById("adm-users-body");
+      uBody.innerHTML = data.users.map((u) => {
+        const isSelf = u.id === CURRENT_ADMIN_ID;
+        const nextRole = u.role === "admin" ? "user" : "admin";
+        return `
+          <tr>
+            <td>#${u.id}</td>
+            <td><strong>${ARCardApp.escapeHtml(u.name)}</strong></td>
+            <td>${ARCardApp.escapeHtml(u.email)}</td>
+            <td><span class="pill ${u.role === "admin" ? "pill-cyan" : ""}">${ARCardApp.escapeHtml(u.role.toUpperCase())}</span></td>
+            <td>${u.card_count}</td>
+            <td class="flex gap-1">
+              ${isSelf ? '<span class="muted">Current Admin</span>' : `
+                <button type="button" class="btn btn-sm role-btn" data-id="${u.id}" data-role="${nextRole}">
+                  ${u.role === "admin" ? "Set User" : "Make Admin"}
+                </button>
+                <button type="button" class="btn btn-danger btn-sm del-user-btn" data-id="${u.id}">Delete</button>
+              `}
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      uBody.querySelectorAll(".role-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          await ARCardApp.api(`/api/admin/users/${btn.dataset.id}/role`, {
+            method: "PATCH",
+            body: JSON.stringify({ role: btn.dataset.role }),
+          });
+          ARCardApp.toast(`Updated role to ${btn.dataset.role}`);
+          loadAdminData();
+        };
+      });
+
+      uBody.querySelectorAll(".del-user-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm(`Delete user #${btn.dataset.id} and their cards?`)) return;
+          await ARCardApp.api(`/api/admin/users/${btn.dataset.id}`, { method: "DELETE" });
+          ARCardApp.toast("User removed");
+          loadAdminData();
+        };
+      });
+
+      const cBody = document.getElementById("adm-cards-body");
+      cBody.innerHTML = data.cards.map((c) => `
+        <tr>
+          <td><span class="pill">${ARCardApp.escapeHtml(c.card_id)}</span></td>
+          <td><strong>${ARCardApp.escapeHtml(c.name)}</strong><div class="muted" style="font-size:0.78rem;">${ARCardApp.escapeHtml(c.designation)}</div></td>
+          <td>${ARCardApp.escapeHtml(c.owner_name)}<div class="muted" style="font-size:0.76rem;">${ARCardApp.escapeHtml(c.owner_email)}</div></td>
+          <td><span class="pill ${c.is_public ? "pill-emerald" : "pill-amber"}">${c.is_public ? "Public" : "Hidden"}</span></td>
+          <td>${c.is_protected ? "&#128274; PIN" : "Open"}</td>
+          <td>${c.scans} / ${c.clicks}</td>
+          <td class="flex gap-1">
+            <a href="/card/${encodeURIComponent(c.card_id)}" class="btn btn-sm">View</a>
+            <button type="button" class="btn btn-sm vis-btn" data-id="${ARCardApp.escapeHtml(c.card_id)}" data-next="${!c.is_public}">
+              ${c.is_public ? "Hide" : "Publish"}
+            </button>
+            <button type="button" class="btn btn-danger btn-sm del-card-btn" data-id="${ARCardApp.escapeHtml(c.card_id)}">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+
+      cBody.querySelectorAll(".vis-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          await ARCardApp.api(`/api/admin/cards/${encodeURIComponent(btn.dataset.id)}/visibility`, {
+            method: "PATCH",
+            body: JSON.stringify({ is_public: btn.dataset.next === "true" }),
+          });
+          ARCardApp.toast(`Updated visibility for ${btn.dataset.id}`);
+          loadAdminData();
+        };
+      });
+
+      cBody.querySelectorAll(".del-card-btn").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!confirm(`Delete card ${btn.dataset.id}?`)) return;
+          await ARCardApp.api(`/api/admin/cards/${encodeURIComponent(btn.dataset.id)}`, { method: "DELETE" });
+          ARCardApp.toast(`Deleted ${btn.dataset.id}`);
+          loadAdminData();
+        };
+      });
+
+      const eBody = document.getElementById("adm-events-body");
+      eBody.innerHTML = data.recent_events.length
+        ? data.recent_events.map((e) => `
+            <tr>
+              <td><span class="pill">${ARCardApp.escapeHtml(e.card_id)}</span></td>
+              <td><span class="pill ${e.event_type === "unlock_failed" ? "pill-amber" : "pill-emerald"}">${ARCardApp.escapeHtml(e.event_type)}</span></td>
+              <td>${ARCardApp.escapeHtml(e.source)}</td>
+              <td class="muted">${ARCardApp.escapeHtml(e.created_at)}</td>
+            </tr>
+          `).join("")
+        : '<tr><td colspan="4" class="muted">No events recorded yet.</td></tr>';
+    } catch (err) {
+      ARCardApp.toast(err.message, true);
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    loadAdminData();
+    document.getElementById("refresh-admin-btn").onclick = loadAdminData;
+  });
+</script>
+{% endif %}
+{% endblock %}

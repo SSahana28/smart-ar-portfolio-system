@@ -10,11 +10,17 @@
         <div class="avatar-circle" id="acct-initials">AR</div>
         <div>
           <span class="pill pill-emerald">ACTIVE INDIVIDUAL PROFILE</span>
+          {% if current_user.role == 'admin' %}
+            <span class="pill pill-cyan" style="margin-left:6px;">DEVELOPER / ADMIN</span>
+          {% endif %}
           <h1 style="margin:6px 0 2px;">{{ current_user.name }}</h1>
           <div class="muted">{{ current_user.email }}</div>
         </div>
       </div>
       <div class="flex gap-1" style="flex-wrap:wrap;">
+        {% if current_user.role == 'admin' %}
+          <a href="/admin" class="btn btn-violet">Admin Portal</a>
+        {% endif %}
         <a href="/" class="btn btn-primary">Continue to Hub</a>
         <a href="/studio" class="btn btn-emerald">Open My Card Studio</a>
         <button type="button" id="acct-logout-btn" class="btn btn-danger">Sign Out &amp; Switch Account</button>

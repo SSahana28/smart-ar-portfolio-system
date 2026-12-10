@@ -31,7 +31,7 @@
         <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
         <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">Team Member Profiles (Card Access PIN: <code>1234</code>):</div>
         <div class="flex gap-1" style="flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm ent-demo-btn" data-email="sahana@pesce.example" data-pw="sahana123">S Sahana (AR101)</button>
+          <button type="button" class="btn btn-sm ent-demo-btn" data-email="sahana@pesce.example" data-pw="sahana123">S Sahana (AR101 &bull; Admin)</button>
           <button type="button" class="btn btn-sm ent-demo-btn" data-email="harsha@pesce.example" data-pw="harsha123">Harsha G (AR102)</button>
           <button type="button" class="btn btn-sm ent-demo-btn" data-email="keerthana@pesce.example" data-pw="keerthana123">Keerthana K (AR103)</button>
           <button type="button" class="btn btn-sm ent-demo-btn" data-email="sanjana@pesce.example" data-pw="sanjana123">Sanjana R (AR104)</button>
@@ -69,8 +69,14 @@
         <span class="pill pill-emerald">&#128100; Active Account</span>
         <strong>{{ current_user.name }}</strong>
         <span class="muted">({{ current_user.email }})</span>
+        {% if current_user.role == 'admin' %}
+          <span class="pill pill-cyan">DEVELOPER / ADMIN</span>
+        {% endif %}
       </div>
       <div class="flex gap-1" style="flex-wrap:wrap;">
+        {% if current_user.role == 'admin' %}
+          <a href="/admin" class="btn btn-violet btn-sm">Admin Portal</a>
+        {% endif %}
         <a href="/studio" class="btn btn-primary btn-sm">My Card Studio</a>
         <a href="/account" class="btn btn-sm">Switch Account</a>
       </div>
