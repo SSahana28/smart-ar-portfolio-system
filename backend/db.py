@@ -232,6 +232,12 @@ def generate_next_card_id(conn: Any) -> str:
     return f"AR{max_num + 1}"
 
 
+def get_admin_emails() -> set[str]:
+    """Return lowercase admin/developer emails configured via ADMIN_EMAILS env var."""
+    raw = os.environ.get("ADMIN_EMAILS", "sahana@pesce.example")
+    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+
+
 def init_db() -> None:
     """Create database tables, indexes, and initial PESCE Mandya team seed records."""
     pk_col = "SERIAL PRIMARY KEY" if using_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
@@ -243,6 +249,7 @@ def init_db() -> None:
                 name TEXT NOT NULL,
                 email TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'user',
                 created_at TEXT NOT NULL
             )
             """,
@@ -292,30 +299,40 @@ def init_db() -> None:
         for stmt in statements:
             conn.execute(stmt)
 
+        if getattr(conn, "is_postgres", False):
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user'")
+        else:
+            ucols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
+            if "role" not in ucols:
+                conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+
         existing_users = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]
         if existing_users == 0:
             _seed_demo_data(conn)
+
+        for admin_email in get_admin_emails():
+            conn.execute("UPDATE users SET role = 'admin' WHERE LOWER(email) = ?", (admin_email,))
 
 
 def _seed_demo_data(conn: Any) -> None:
     """Populate the four Phase-I team member profiles (CS&E DS, PESCE Mandya)."""
     now = utc_now_iso()
     team_accounts = [
-        ("AR101", "S Sahana", "sahana@pesce.example", "sahana123"),
-        ("AR102", "Harsha G", "harsha@pesce.example", "harsha123"),
-        ("AR103", "Keerthana K", "keerthana@pesce.example", "keerthana123"),
-        ("AR104", "Sanjana R", "sanjana@pesce.example", "sanjana123"),
+        ("AR101", "S Sahana", "sahana@pesce.example", "sahana123", "admin"),
+        ("AR102", "Harsha G", "harsha@pesce.example", "harsha123", "user"),
+        ("AR103", "Keerthana K", "keerthana@pesce.example", "keerthana123", "user"),
+        ("AR104", "Sanjana R", "sanjana@pesce.example", "sanjana123", "user"),
     ]
     owner_ids: dict[str, int] = {}
-    for card_id, name, email, pw in team_accounts:
+    for card_id, name, email, pw, role in team_accounts:
         existing = conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone()
         if existing:
             owner_ids[card_id] = int(existing["id"])
         else:
             owner_ids[card_id] = insert_returning_id(
                 conn,
-                "INSERT INTO users (name, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-                (name, email, generate_password_hash(pw), now),
+                "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
+                (name, email, generate_password_hash(pw), role, now),
             )
 
     demo_cards = [
