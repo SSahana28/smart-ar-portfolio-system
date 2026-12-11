@@ -38,7 +38,7 @@ class SmartARPortfolioTests(unittest.TestCase):
 
         login = self.client.post(
             "/api/auth/login",
-            json={"email": "sahana@pesce.example", "password": "sahana123"},
+            json={"email": "sahana@smartar.app", "password": "sahana123"},
         )
         self.assertEqual(login.status_code, 200)
         mine = self.client.get("/api/cards?mine=1").get_json()["cards"]
@@ -49,7 +49,7 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertEqual(
             other_client.post(
                 "/api/auth/register",
-                json={"name": "Guest User", "email": "guest@pesce.example", "password": "guest123"},
+                json={"name": "Guest User", "email": "guest@smartar.app", "password": "guest123"},
             ).status_code,
             201,
         )
@@ -73,7 +73,7 @@ class SmartARPortfolioTests(unittest.TestCase):
         card = ok.get_json()["card"]
         self.assertFalse(card["locked"])
         self.assertIn("Vuforia SDK", card["skills"])
-        self.assertIn("PESCE Mandya", card["resume_summary"])
+        self.assertIn("Augmented Reality", card["resume_summary"])
 
         vcard = self.client.get("/api/cards/AR101/vcard")
         self.assertEqual(vcard.status_code, 200)
@@ -83,7 +83,7 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertEqual(
             self.client.post(
                 "/api/auth/register",
-                json={"name": "New Member", "email": "new@pesce.example", "password": "secret123"},
+                json={"name": "New Member", "email": "new@smartar.app", "password": "secret123"},
             ).status_code,
             201,
         )
@@ -92,10 +92,10 @@ class SmartARPortfolioTests(unittest.TestCase):
             json={
                 "name": "New Member",
                 "designation": "AR Developer",
-                "company": "PESCE Mandya",
+                "company": "Smart AR Studio",
                 "skills": "Unity 3D, C#, Blender",
                 "resume_url": "https://example.com/resume.pdf",
-                "resume_summary": "Final year CS&E DS student.",
+                "resume_summary": "Full-stack AR engineer.",
                 "model_preset": "torus",
                 "require_passcode": True,
                 "passcode": "4321",
@@ -122,7 +122,7 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertEqual(
             user_client.post(
                 "/api/auth/register",
-                json={"name": "Regular User", "email": "regular@pesce.example", "password": "user1234"},
+                json={"name": "Regular User", "email": "regular@smartar.app", "password": "user1234"},
             ).status_code,
             201,
         )
@@ -137,7 +137,7 @@ class SmartARPortfolioTests(unittest.TestCase):
         admin_client = self.app.test_client()
         login_res = admin_client.post(
             "/api/auth/login",
-            json={"email": "sahana@pesce.example", "password": "sahana123"},
+            json={"email": "sahana@smartar.app", "password": "sahana123"},
         )
         self.assertEqual(login_res.status_code, 200)
         self.assertEqual(login_res.get_json()["user"]["role"], "admin")
@@ -155,7 +155,7 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertFalse(vis.get_json()["is_public"])
 
         # Promote regular user to admin
-        reg_id = next(u["id"] for u in data["users"] if u["email"] == "regular@pesce.example")
+        reg_id = next(u["id"] for u in data["users"] if u["email"] == "regular@smartar.app")
         prom = admin_client.patch(f"/api/admin/users/{reg_id}/role", json={"role": "admin"})
         self.assertEqual(prom.status_code, 200)
         self.assertEqual(prom.get_json()["role"], "admin")
