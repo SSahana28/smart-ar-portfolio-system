@@ -310,18 +310,22 @@ def init_db() -> None:
         if existing_users == 0:
             _seed_demo_data(conn)
 
+        # Remove extra seeded team member accounts/cards while preserving Admin (S Sahana / AR101)
+        for rem_email in ("harsha@pesce.example", "keerthana@pesce.example", "sanjana@pesce.example"):
+            conn.execute("DELETE FROM users WHERE LOWER(email) = ?", (rem_email,))
+        conn.execute(
+            "DELETE FROM analytics_events WHERE card_id IN ('AR102', 'AR103', 'AR104') AND card_id NOT IN (SELECT card_id FROM cards)"
+        )
+
         for admin_email in get_admin_emails():
             conn.execute("UPDATE users SET role = 'admin' WHERE LOWER(email) = ?", (admin_email,))
 
 
 def _seed_demo_data(conn: Any) -> None:
-    """Populate the four Phase-I team member profiles (CS&E DS, PESCE Mandya)."""
+    """Populate the initial Admin/Developer profile (S Sahana / AR101)."""
     now = utc_now_iso()
     team_accounts = [
         ("AR101", "S Sahana", "sahana@pesce.example", "sahana123", "admin"),
-        ("AR102", "Harsha G", "harsha@pesce.example", "harsha123", "user"),
-        ("AR103", "Keerthana K", "keerthana@pesce.example", "keerthana123", "user"),
-        ("AR104", "Sanjana R", "sanjana@pesce.example", "sanjana123", "user"),
     ]
     owner_ids: dict[str, int] = {}
     for card_id, name, email, pw, role in team_accounts:
@@ -368,87 +372,6 @@ def _seed_demo_data(conn: Any) -> None:
                 },
             ],
             "template": "cyber-dark",
-        },
-        {
-            "card_id": "AR102",
-            "name": "Harsha G",
-            "designation": "7th Sem CS&E (DS) • AR Tracking & Computer Vision",
-            "company": "PESCE Mandya",
-            "phone": "+91 90000 10002",
-            "email": "harsha@pesce.example",
-            "website": "https://github.com",
-            "location": "Mandya, Karnataka, India",
-            "linkedin": "https://www.linkedin.com",
-            "github": "https://github.com",
-            "instagram": "",
-            "bio": "Focused on Vuforia feature-point optimization, target-loss recovery, and Android AR performance.",
-            "skills": ["Unity 3D", "Vuforia Engine", "C#", "OpenCV", "Android SDK", "Git"],
-            "resume_url": "",
-            "resume_summary": "B.E. CS&E (Data Science), PESCE Mandya. Experience in marker-based vision tracking, scene optimization, and mobile deployment.",
-            "model_preset": "torus",
-            "portfolio": [
-                {
-                    "title": "High-Contrast Image Target Benchmark",
-                    "description": "Evaluated feature-point density across lighting conditions, angles, and distances (PT-09).",
-                    "tech": "Vuforia, Unity 3D, Android",
-                    "url": "https://github.com",
-                },
-            ],
-            "template": "glass-emerald",
-        },
-        {
-            "card_id": "AR103",
-            "name": "Keerthana K",
-            "designation": "7th Sem CS&E (DS) • 3D Assets & Spatial UI Designer",
-            "company": "PESCE Mandya",
-            "phone": "+91 90000 10003",
-            "email": "keerthana@pesce.example",
-            "website": "https://dribbble.com",
-            "location": "Mandya, Karnataka, India",
-            "linkedin": "https://www.linkedin.com",
-            "github": "https://github.com",
-            "instagram": "",
-            "bio": "Creating lightweight Blender 3D icons, readable world-space AR panels, and non-obscuring virtual button layouts.",
-            "skills": ["Blender 3D", "UI/UX Design", "Unity Canvas", "CSS3 3D", "Figma", "WebGL"],
-            "resume_url": "",
-            "resume_summary": "B.E. CS&E (Data Science), PESCE Mandya. Specializing in low-poly Blender modeling, spatial UX, and accessible AR typography.",
-            "model_preset": "cube",
-            "portfolio": [
-                {
-                    "title": "Low-Poly 3D AR Icon Pack",
-                    "description": "Resource-optimized 3D assets built for smooth mobile rendering (NFR-09).",
-                    "tech": "Blender, glTF, Three.js",
-                    "url": "https://dribbble.com",
-                },
-            ],
-            "template": "royal-gold",
-        },
-        {
-            "card_id": "AR104",
-            "name": "Sanjana R",
-            "designation": "7th Sem CS&E (DS) • Data Science & Backend Testing",
-            "company": "PESCE Mandya",
-            "phone": "+91 90000 10004",
-            "email": "sanjana@pesce.example",
-            "website": "https://github.com",
-            "location": "Mandya, Karnataka, India",
-            "linkedin": "https://www.linkedin.com",
-            "github": "https://github.com",
-            "instagram": "",
-            "bio": "Working on structured portfolio schemas, analytics telemetry, and systematic verification (PT-01 to PT-10).",
-            "skills": ["Python", "SQL / PostgreSQL", "Data Analytics", "REST APIs", "Unit Testing", "Visualization"],
-            "resume_url": "",
-            "resume_summary": "B.E. CS&E (Data Science), PESCE Mandya. Focused on backend persistence, scan analytics, and automated QA.",
-            "model_preset": "dna",
-            "portfolio": [
-                {
-                    "title": "AR Interaction Analytics Engine",
-                    "description": "Tracks card recognition sources, virtual button engagement, and test validation metrics.",
-                    "tech": "Python, PostgreSQL, Charting",
-                    "url": "https://github.com",
-                },
-            ],
-            "template": "minimal-light",
         },
     ]
 
@@ -499,10 +422,6 @@ def _seed_demo_data(conn: Any) -> None:
         ("AR101", "click_skills", "ar_camera", 7),
         ("AR101", "click_projects", "qr", 6),
         ("AR101", "click_resume", "direct", 5),
-        ("AR102", "scan", "ar_camera", 10),
-        ("AR102", "click_github", "qr", 4),
-        ("AR103", "scan", "qr", 8),
-        ("AR104", "scan", "manual_id", 6),
     ]
     for card_id, ev_type, source, count in seed_events:
         for i in range(count):
