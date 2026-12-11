@@ -307,7 +307,7 @@ def studio_page() -> str:
 
 @app.route("/blueprint")
 def blueprint_page() -> str:
-    """Render the PESCE Mandya Phase-I Architecture, 8 Modules, FR/NFR/PT Matrix & Unity C# Bridge."""
+    """Render the System Architecture, 8 Modules, FR/NFR/PT Matrix & Unity C# Bridge."""
     cs_path = os.path.join(BASE_DIR, "unity_phase2", "ARPortfolioClient.cs")
     unity_cs = ""
     if os.path.exists(cs_path):
