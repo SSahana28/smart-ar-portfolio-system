@@ -234,12 +234,14 @@ def generate_next_card_id(conn: Any) -> str:
 
 def get_admin_emails() -> set[str]:
     """Return lowercase admin/developer emails configured via ADMIN_EMAILS env var."""
-    raw = os.environ.get("ADMIN_EMAILS", "sahana@pesce.example")
-    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+    raw = os.environ.get("ADMIN_EMAILS", "sahana@smartar.app")
+    emails = {e.strip().lower() for e in raw.split(",") if e.strip()}
+    emails.add("sahana@smartar.app")
+    return emails
 
 
 def init_db() -> None:
-    """Create database tables, indexes, and initial PESCE Mandya team seed records."""
+    """Create database tables, indexes, and initial Admin seed record."""
     pk_col = "SERIAL PRIMARY KEY" if using_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
     with get_connection() as conn:
         statements = [
@@ -317,6 +319,26 @@ def init_db() -> None:
             "DELETE FROM analytics_events WHERE card_id IN ('AR102', 'AR103', 'AR104') AND card_id NOT IN (SELECT card_id FROM cards)"
         )
 
+        # Migrate legacy demo admin email/academic metadata away from PESCE Mandya strings
+        has_new_admin = conn.execute(
+            "SELECT id FROM users WHERE LOWER(email) = ?", ("sahana@smartar.app",)
+        ).fetchone()
+        if not has_new_admin:
+            conn.execute(
+                "UPDATE users SET email = 'sahana@smartar.app' WHERE LOWER(email) = 'sahana@pesce.example'"
+            )
+        conn.execute(
+            """
+            UPDATE cards
+            SET email = CASE WHEN LOWER(email) = 'sahana@pesce.example' THEN 'sahana@smartar.app' ELSE email END,
+                designation = CASE WHEN designation LIKE '%7th Sem%' OR designation LIKE '%CS&E%' THEN 'AR Systems & Full-Stack Lead' ELSE designation END,
+                company = CASE WHEN LOWER(company) LIKE '%pesce%' THEN 'Smart AR Studio' ELSE company END,
+                location = CASE WHEN LOWER(location) LIKE '%mandya%' THEN 'Bengaluru, India' ELSE location END,
+                resume_summary = CASE WHEN LOWER(resume_summary) LIKE '%pesce%' OR resume_summary LIKE '%7th Semester%' THEN 'Full-Stack & Augmented Reality Developer. Focus: Augmented Reality, Cloud APIs, and Applied ML.' ELSE resume_summary END
+            WHERE card_id = 'AR101'
+            """
+        )
+
         for admin_email in get_admin_emails():
             conn.execute("UPDATE users SET role = 'admin' WHERE LOWER(email) = ?", (admin_email,))
 
@@ -325,7 +347,7 @@ def _seed_demo_data(conn: Any) -> None:
     """Populate the initial Admin/Developer profile (S Sahana / AR101)."""
     now = utc_now_iso()
     team_accounts = [
-        ("AR101", "S Sahana", "sahana@pesce.example", "sahana123", "admin"),
+        ("AR101", "S Sahana", "sahana@smartar.app", "sahana123", "admin"),
     ]
     owner_ids: dict[str, int] = {}
     for card_id, name, email, pw, role in team_accounts:
@@ -343,19 +365,19 @@ def _seed_demo_data(conn: Any) -> None:
         {
             "card_id": "AR101",
             "name": "S Sahana",
-            "designation": "7th Sem CS&E (DS) • AR Systems & Full-Stack Lead",
-            "company": "PESCE Mandya",
+            "designation": "AR Systems & Full-Stack Lead",
+            "company": "Smart AR Studio",
             "phone": "+91 90000 10001",
-            "email": "sahana@pesce.example",
+            "email": "sahana@smartar.app",
             "website": "https://github.com",
-            "location": "Mandya, Karnataka, India",
+            "location": "Bengaluru, India",
             "linkedin": "https://www.linkedin.com",
             "github": "https://github.com",
             "instagram": "",
             "bio": "Designing marker-based AR portfolio workflows, Python/Flask APIs, and interactive spatial interfaces.",
             "skills": ["Unity 3D", "Vuforia SDK", "C#", "Python Flask", "HTML5/CSS3/JS", "Data Science"],
             "resume_url": "",
-            "resume_summary": "B.E. in Computer Science & Engineering (Data Science), 7th Semester, PESCE Mandya. Focus: Augmented Reality, Cloud APIs, and Applied ML.",
+            "resume_summary": "Full-Stack & Augmented Reality Developer. Focus: Augmented Reality, Cloud APIs, and Applied ML.",
             "model_preset": "polyhedron",
             "portfolio": [
                 {
