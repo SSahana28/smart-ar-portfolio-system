@@ -45,16 +45,16 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertEqual([c["card_id"] for c in mine], ["AR101"])
         self.assertIn("Unity 3D", mine[0]["skills"])
 
-        harsha_client = self.app.test_client()
+        other_client = self.app.test_client()
         self.assertEqual(
-            harsha_client.post(
-                "/api/auth/login",
-                json={"email": "harsha@pesce.example", "password": "harsha123"},
+            other_client.post(
+                "/api/auth/register",
+                json={"name": "Guest User", "email": "guest@pesce.example", "password": "guest123"},
             ).status_code,
-            200,
+            201,
         )
-        harsha_mine = harsha_client.get("/api/cards?mine=1").get_json()["cards"]
-        self.assertEqual([c["card_id"] for c in harsha_mine], ["AR102"])
+        other_mine = other_client.get("/api/cards?mine=1").get_json()["cards"]
+        self.assertEqual(other_mine, [])
 
     def test_skills_resume_and_security_gate(self) -> None:
         # Locked before PIN verification
@@ -104,27 +104,27 @@ class SmartARPortfolioTests(unittest.TestCase):
         )
         self.assertEqual(created.status_code, 201)
         card = created.get_json()["card"]
-        self.assertEqual(card["card_id"], "AR105")
+        self.assertEqual(card["card_id"], "AR102")
         self.assertTrue(card["is_public"])
         self.assertEqual(card["skills"], ["Unity 3D", "C#", "Blender"])
 
         # Visible in public Live Registered Business Cards list
         all_ids = [c["card_id"] for c in self.client.get("/api/cards").get_json()["cards"]]
-        self.assertIn("AR105", all_ids)
+        self.assertIn("AR102", all_ids)
 
     def test_admin_rbac_and_moderation(self) -> None:
         # Unauthenticated cannot access admin
         self.assertEqual(self.client.get("/api/admin/overview").status_code, 401)
         self.assertEqual(self.client.get("/admin").status_code, 401)
 
-        # Standard user (Harsha) gets 403 Forbidden
+        # Standard registered user gets 403 Forbidden
         user_client = self.app.test_client()
         self.assertEqual(
             user_client.post(
-                "/api/auth/login",
-                json={"email": "harsha@pesce.example", "password": "harsha123"},
+                "/api/auth/register",
+                json={"name": "Regular User", "email": "regular@pesce.example", "password": "user1234"},
             ).status_code,
-            200,
+            201,
         )
         self.assertEqual(user_client.get("/api/admin/overview").status_code, 403)
         self.assertEqual(user_client.get("/admin").status_code, 403)
@@ -146,17 +146,17 @@ class SmartARPortfolioTests(unittest.TestCase):
         overview = admin_client.get("/api/admin/overview")
         self.assertEqual(overview.status_code, 200)
         data = overview.get_json()
-        self.assertGreaterEqual(data["system"]["total_users"], 4)
-        self.assertGreaterEqual(data["system"]["total_cards"], 4)
+        self.assertEqual(data["system"]["total_users"], 2)
+        self.assertEqual(data["system"]["total_cards"], 1)
 
-        # Toggle AR102 visibility
-        vis = admin_client.patch("/api/admin/cards/AR102/visibility", json={"is_public": False})
+        # Toggle AR101 visibility
+        vis = admin_client.patch("/api/admin/cards/AR101/visibility", json={"is_public": False})
         self.assertEqual(vis.status_code, 200)
         self.assertFalse(vis.get_json()["is_public"])
 
-        # Promote Harsha (user #2) then restore
-        harsha_id = next(u["id"] for u in data["users"] if u["email"] == "harsha@pesce.example")
-        prom = admin_client.patch(f"/api/admin/users/{harsha_id}/role", json={"role": "admin"})
+        # Promote regular user to admin
+        reg_id = next(u["id"] for u in data["users"] if u["email"] == "regular@pesce.example")
+        prom = admin_client.patch(f"/api/admin/users/{reg_id}/role", json={"role": "admin"})
         self.assertEqual(prom.status_code, 200)
         self.assertEqual(prom.get_json()["role"], "admin")
 
