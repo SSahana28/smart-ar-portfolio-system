@@ -1,7 +1,7 @@
 # Smart AR-Based Interactive Business Card and Professional Portfolio System
 
 **PESCE Mandya • 7th Semester, Dept. of CS&E (DS)**  
-Team: **Harsha G**, **Keerthana K**, **S Sahana**, **Sanjana R**
+
 
 ## Features Aligned with Phase–I Report Presentation
 - **Entrance Sign-In & Individual Profiles (`/`, `/account`)**: Individual team accounts (`AR101`–`AR104`) and custom user registration with isolated studios and navbar account indicator.
