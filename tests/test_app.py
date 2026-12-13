@@ -38,7 +38,7 @@ class SmartARPortfolioTests(unittest.TestCase):
 
         login = self.client.post(
             "/api/auth/login",
-            json={"email": "sahana@smartar.app", "password": "sahana123"},
+            json={"email": "ssahana932005@gmail.com", "password": "sahana123"},
         )
         self.assertEqual(login.status_code, 200)
         mine = self.client.get("/api/cards?mine=1").get_json()["cards"]
@@ -77,7 +77,7 @@ class SmartARPortfolioTests(unittest.TestCase):
 
         vcard = self.client.get("/api/cards/AR101/vcard")
         self.assertEqual(vcard.status_code, 200)
-        self.assertIn(b"S Sahana", vcard.data)
+        self.assertIn(b"Sahana", vcard.data)
 
     def test_create_card_with_skills_resume_and_public_default(self) -> None:
         self.assertEqual(
@@ -133,11 +133,11 @@ class SmartARPortfolioTests(unittest.TestCase):
             403,
         )
 
-        # Admin (S Sahana) gets full access
+        # Admin (Sahana / ssahana932005@gmail.com) gets full access
         admin_client = self.app.test_client()
         login_res = admin_client.post(
             "/api/auth/login",
-            json={"email": "sahana@smartar.app", "password": "sahana123"},
+            json={"email": "ssahana932005@gmail.com", "password": "sahana123"},
         )
         self.assertEqual(login_res.status_code, 200)
         self.assertEqual(login_res.get_json()["user"]["role"], "admin")
@@ -159,6 +159,38 @@ class SmartARPortfolioTests(unittest.TestCase):
         prom = admin_client.patch(f"/api/admin/users/{reg_id}/role", json={"role": "admin"})
         self.assertEqual(prom.status_code, 200)
         self.assertEqual(prom.get_json()["role"], "admin")
+
+    def test_legacy_admin_migration_preserves_real_admin_and_removes_demo(self) -> None:
+        import backend.db as db
+        from werkzeug.security import generate_password_hash
+
+        # Simulate pre-migration DB having legacy demo admin owning AR101 + registered user ssahana932005@gmail.com
+        with db.get_connection() as conn:
+            conn.execute("UPDATE users SET email = 'sahana@smartar.app', name = 'S Sahana' WHERE LOWER(email) = 'ssahana932005@gmail.com'")
+            conn.execute("UPDATE cards SET email = 'sahana@smartar.app', name = 'S Sahana' WHERE card_id = 'AR101'")
+            db.insert_returning_id(
+                conn,
+                "INSERT INTO users (name, email, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)",
+                ("Sahana", "ssahana932005@gmail.com", generate_password_hash("user-custom-pw"), "user", db.utc_now_iso()),
+            )
+
+        db.init_db()
+
+        # Legacy demo admin is removed; ssahana932005@gmail.com cannot login with old demo email
+        self.assertEqual(
+            self.client.post("/api/auth/login", json={"email": "sahana@smartar.app", "password": "sahana123"}).status_code,
+            401,
+        )
+        # Registered user preserves custom password, is promoted to admin, and inherits AR101
+        login_res = self.client.post(
+            "/api/auth/login",
+            json={"email": "ssahana932005@gmail.com", "password": "user-custom-pw"},
+        )
+        self.assertEqual(login_res.status_code, 200)
+        self.assertEqual(login_res.get_json()["user"]["role"], "admin")
+        mine = self.client.get("/api/cards?mine=1").get_json()["cards"]
+        self.assertEqual([c["card_id"] for c in mine], ["AR101"])
+        self.assertEqual(mine[0]["email"], "ssahana932005@gmail.com")
 
 
 if __name__ == "__main__":
