@@ -236,6 +236,38 @@ a:hover { text-decoration: underline; }
 }
 .pw-toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
 
+.form-status {
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.14);
+  color: #fecdd3;
+}
+.form-status.ok {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.14);
+  color: #a7f3d0;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(5, 3, 16, 0.78);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+.modal-card {
+  width: 100%;
+  max-width: 460px;
+  background: #130b2e;
+}
+
 /* Card Themes */
 .theme-cyber-dark { --card-bg: linear-gradient(145deg, #160f36, #281554); --card-accent: #f59e0b; --card-text: #f8fafc; --card-muted: #c7d2fe; }
 .theme-glass-emerald { --card-bg: linear-gradient(145deg, #042f2e, #064e3b); --card-accent: #34d399; --card-text: #ecfdf5; --card-muted: #a7f3d0; }
