@@ -7,6 +7,8 @@ import os
 import re
 import sqlite3
 import ssl
+import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
@@ -16,6 +18,8 @@ from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DB_PATH = os.path.join(BASE_DIR, "data", "smart_ar_portfolio.db")
+SCHEMA_VERSION = "2026-12-13-v4"
+_pg_local = threading.local()
 
 
 def get_postgres_url() -> str:
@@ -65,14 +69,17 @@ class _PgCursorWrapper:
 class _PgConnectionWrapper:
     """Wrap pg8000 DB-API connection with `?` placeholder translation."""
 
-    def __init__(self, raw_conn: Any) -> None:
+    def __init__(self, raw_conn: Any, url: str) -> None:
         self._conn = raw_conn
+        self.url = url
         self.is_postgres = True
+        self.last_used = time.monotonic()
 
     def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> _PgCursorWrapper:
         pg_sql = sql.replace("?", "%s")
         cur = self._conn.cursor()
         cur.execute(pg_sql, tuple(params))
+        self.last_used = time.monotonic()
         return _PgCursorWrapper(cur)
 
     def commit(self) -> None:
@@ -85,11 +92,12 @@ class _PgConnectionWrapper:
         self._conn.close()
 
 
-def _open_pg_connection() -> _PgConnectionWrapper:
+def _open_pg_connection(url: str | None = None) -> _PgConnectionWrapper:
     """Connect to PostgreSQL using pure-Python pg8000."""
     import pg8000.dbapi
 
-    parsed = urlparse(get_postgres_url())
+    pg_url = url or get_postgres_url()
+    parsed = urlparse(pg_url)
     query = parse_qs(parsed.query)
     sslmode = (query.get("sslmode") or [""])[0].lower()
     use_ssl = sslmode != "disable" and parsed.hostname not in {"localhost", "127.0.0.1"}
@@ -102,30 +110,70 @@ def _open_pg_connection() -> _PgConnectionWrapper:
         port=parsed.port or 5432,
         database=(parsed.path or "/postgres").lstrip("/"),
         ssl_context=ssl_ctx,
+        timeout=10,
     )
-    return _PgConnectionWrapper(raw)
+    return _PgConnectionWrapper(raw, pg_url)
+
+
+def _get_pg_connection() -> _PgConnectionWrapper:
+    """Reuse thread-local PostgreSQL connection to avoid repeated TLS/auth handshakes."""
+    url = get_postgres_url()
+    cached = getattr(_pg_local, "pg_conn", None)
+    if cached is not None and cached.url == url:
+        if time.monotonic() - cached.last_used <= 20.0:
+            return cached
+        try:
+            cur = cached._conn.cursor()
+            cur.execute("SELECT 1")
+            cur.fetchone()
+            cached._conn.commit()
+            cached.last_used = time.monotonic()
+            return cached
+        except Exception:
+            try:
+                cached._conn.close()
+            except Exception:
+                pass
+            _pg_local.pg_conn = None
+
+    fresh = _open_pg_connection(url)
+    _pg_local.pg_conn = fresh
+    return fresh
 
 
 @contextmanager
 def get_connection() -> Iterator[Any]:
-    """Open a PostgreSQL or SQLite connection and guarantee it is closed on exit."""
+    """Yield a pooled PostgreSQL connection (thread-local) or an isolated SQLite connection."""
     if using_postgres():
-        conn = _open_pg_connection()
+        conn = _get_pg_connection()
+        try:
+            yield conn
+            conn.commit()
+            conn.last_used = time.monotonic()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                _pg_local.pg_conn = None
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+            raise
     else:
         db_path = get_db_path()
         os.makedirs(os.path.dirname(db_path), exist_ok=True)
-        conn = sqlite3.connect(db_path)
+        conn = sqlite3.connect(db_path, timeout=10.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
-
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
 
 def insert_returning_id(conn: Any, sql: str, params: tuple[Any, ...]) -> int:
@@ -241,10 +289,27 @@ def get_admin_emails() -> set[str]:
 
 
 def init_db() -> None:
-    """Create database tables, indexes, and initial Admin seed record."""
+    """Create database tables, indexes, and initial Admin seed record (fast-pathed when current)."""
     pk_col = "SERIAL PRIMARY KEY" if using_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    schema_key = f"{SCHEMA_VERSION}:{','.join(sorted(get_admin_emails()))}"
     with get_connection() as conn:
+        if os.environ.get("FORCE_DB_MIGRATION") != "1":
+            try:
+                meta = conn.execute(
+                    "SELECT value FROM app_meta WHERE key = ?", ("schema_version",)
+                ).fetchone()
+                if meta and meta["value"] == schema_key:
+                    return
+            except Exception:
+                conn.rollback()
+
         statements = [
+            """
+            CREATE TABLE IF NOT EXISTS app_meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """,
             f"""
             CREATE TABLE IF NOT EXISTS users (
                 id {pk_col},
@@ -358,6 +423,14 @@ def init_db() -> None:
 
         for admin_email in get_admin_emails():
             conn.execute("UPDATE users SET role = 'admin' WHERE LOWER(email) = ?", (admin_email,))
+
+        conn.execute(
+            """
+            INSERT INTO app_meta (key, value) VALUES (?, ?)
+            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+            """,
+            ("schema_version", schema_key),
+        )
 
 
 def _seed_demo_data(conn: Any) -> None:
