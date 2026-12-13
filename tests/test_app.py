@@ -165,6 +165,42 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertEqual(prom.status_code, 200)
         self.assertEqual(prom.get_json()["role"], "admin")
 
+        # Non-admin cannot reset another user's password (after demoting regular user back to user)
+        admin_client.patch(f"/api/admin/users/{reg_id}/role", json={"role": "user"})
+        self.assertEqual(
+            user_client.patch(f"/api/admin/users/{reg_id}/password", json={"password": "hacked12"}).status_code,
+            403,
+        )
+
+        # Admin password reset validates length (>= 6) and updates login credentials
+        self.assertEqual(
+            admin_client.patch(f"/api/admin/users/{reg_id}/password", json={"password": "123"}).status_code,
+            400,
+        )
+        reset_res = admin_client.patch(
+            f"/api/admin/users/{reg_id}/password",
+            json={"password": "newpass99"},
+        )
+        self.assertEqual(reset_res.status_code, 200)
+        self.assertTrue(reset_res.get_json()["password_reset"])
+
+        # User cannot log in with old password, succeeds with reset password
+        verify_client = self.app.test_client()
+        self.assertEqual(
+            verify_client.post(
+                "/api/auth/login",
+                json={"email": "regular@smartar.app", "password": "user1234"},
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            verify_client.post(
+                "/api/auth/login",
+                json={"email": "regular@smartar.app", "password": "newpass99"},
+            ).status_code,
+            200,
+        )
+
     def test_legacy_admin_migration_preserves_real_admin_and_removes_demo(self) -> None:
         import backend.db as db
         from werkzeug.security import generate_password_hash
