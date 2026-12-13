@@ -4,8 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Smart AR-Based Interactive Business Card and Professional Portfolio System." />
+  <meta name="theme-color" content="#0b071e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Smart AR" />
   <title>{% block title %}Smart AR Business Card &amp; Portfolio System{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261213d" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='icons/icon-192.png') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261213e" />
   {% block head_extra %}{% endblock %}
 </head>
 <body>
@@ -27,6 +35,7 @@
         {% endif %}
       </nav>
       <div class="flex gap-1" style="align-items:center; flex-wrap:wrap;">
+        <button type="button" id="install-app-btn" class="btn btn-primary btn-sm hidden">&#128242; Install App</button>
         {% if current_user %}
           <a href="/account" class="pill pill-emerald" title="Active individual account">
             &#128100; {{ current_user.name }} ({{ current_user.email }})
@@ -105,7 +114,7 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="{{ url_for('static', filename='js/common.js') }}?v=20261213d"></script>
+  <script src="{{ url_for('static', filename='js/common.js') }}?v=20261213e"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
