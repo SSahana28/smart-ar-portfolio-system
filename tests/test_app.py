@@ -32,6 +32,17 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertIn(b"PT-01", bp.data)
         self.assertIn(b"ARPortfolioClient", bp.data)
 
+        manifest = self.client.get("/manifest.webmanifest")
+        self.assertEqual(manifest.status_code, 200)
+        self.assertEqual(manifest.get_json()["display"], "standalone")
+
+        sw = self.client.get("/sw.js")
+        self.assertEqual(sw.status_code, 200)
+        self.assertEqual(sw.headers.get("Service-Worker-Allowed"), "/")
+
+        for icon_path in ("/static/icons/icon-192.png", "/static/icons/icon-512.png"):
+            self.assertEqual(self.client.get(icon_path).status_code, 200)
+
     def test_team_profiles_isolation_and_entrance_gate(self) -> None:
         anon_home = self.client.get("/")
         self.assertIn(b"Sign In to Your Individual AR Portfolio Account", anon_home.data)
