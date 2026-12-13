@@ -220,6 +220,22 @@ a:hover { text-decoration: underline; }
 }
 .textarea { min-height: 78px; resize: vertical; }
 
+.pw-wrap { position: relative; display: flex; align-items: center; }
+.pw-wrap .input { padding-right: 70px; }
+.pw-toggle-btn {
+  position: absolute;
+  right: 8px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(168, 85, 247, 0.16);
+  color: var(--text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pw-toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
+
 /* Card Themes */
 .theme-cyber-dark { --card-bg: linear-gradient(145deg, #160f36, #281554); --card-accent: #f59e0b; --card-text: #f8fafc; --card-muted: #c7d2fe; }
 .theme-glass-emerald { --card-bg: linear-gradient(145deg, #042f2e, #064e3b); --card-accent: #34d399; --card-text: #ecfdf5; --card-muted: #a7f3d0; }
