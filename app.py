@@ -7,8 +7,11 @@ import json
 import os
 import re
 import secrets
+import smtplib
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from typing import Any
 from urllib.parse import urlparse
 
@@ -416,23 +419,311 @@ def api_auth_register() -> tuple[Response, int] | Response:
     return jsonify({"user": {"id": user_id, "name": name, "email": email, "role": role}}), 201
 
 
+LOGIN_MAX_ATTEMPTS = 3
+LOGIN_LOCK_SECONDS = 120
+OTP_EXPIRY_MINUTES = 10
+
+
+def _parse_iso_utc(raw: str | None) -> datetime | None:
+    """Parse an ISO-8601 timestamp string into a UTC-aware datetime, or None."""
+    val = (raw or "").strip()
+    if not val:
+        return None
+    try:
+        dt = datetime.fromisoformat(val)
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def _smtp_config() -> tuple[str, int, str, str, str]:
+    """Return (host, port, user, password, sender) from environment variables."""
+    host = (os.environ.get("SMTP_HOST") or "smtp.gmail.com").strip()
+    try:
+        port = int(os.environ.get("SMTP_PORT") or "587")
+    except ValueError:
+        port = 587
+    user = (os.environ.get("SMTP_USER") or "").strip()
+    password = (os.environ.get("SMTP_PASS") or "").strip()
+    sender = (os.environ.get("SMTP_FROM") or user).strip()
+    return host, port, user, password, sender
+
+
+def _send_otp_email(to_email: str, user_name: str, otp: str) -> tuple[bool, str]:
+    """Send a 6-digit password reset OTP email using configured SMTP settings."""
+    host, port, user, password, sender = _smtp_config()
+    if not user or not password:
+        return False, "not_configured"
+
+    msg = EmailMessage()
+    msg["Subject"] = "Smart AR Portfolio — Password Reset OTP"
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hello {user_name or 'there'},\n\n"
+        f"Your 6-digit password reset OTP is: {otp}\n\n"
+        f"This code expires in {OTP_EXPIRY_MINUTES} minutes. "
+        "If you did not request a password reset, you can ignore this email.\n"
+    )
+    try:
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=12) as server:
+                server.login(user, password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=12) as server:
+                server.ehlo()
+                server.starttls()
+                server.ehlo()
+                server.login(user, password)
+                server.send_message(msg)
+        return True, ""
+    except Exception as exc:
+        return False, str(exc)
+
+
 @app.route("/api/auth/login", methods=["POST"])
 def api_auth_login() -> tuple[Response, int] | Response:
-    """Sign in an individual owner."""
+    """Sign in an individual owner with a 3-attempt / 2-minute lockout limit."""
     data = request.get_json(silent=True) or {}
     email = str(data.get("email") or "").strip().lower()
     password = str(data.get("password") or "")
+    now_dt = datetime.now(timezone.utc)
 
     with get_connection() as conn:
-        row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-    if not row or not check_password_hash(row["password_hash"], password):
-        return jsonify({"error": "Invalid email or password."}), 401
+        row = conn.execute("SELECT * FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
+        if row is not None:
+            locked_dt = _parse_iso_utc(row["locked_until"] if "locked_until" in row.keys() else "")
+            if locked_dt and locked_dt > now_dt:
+                wait_sec = max(1, int((locked_dt - now_dt).total_seconds()))
+                return (
+                    jsonify(
+                        {
+                            "error": f"Too many wrong sign-in attempts. Try after 2 min ({wait_sec}s remaining).",
+                            "retry_after": wait_sec,
+                        }
+                    ),
+                    429,
+                )
+
+            if not check_password_hash(row["password_hash"], password):
+                prev_attempts = 0 if locked_dt else int(row["failed_login_attempts"] or 0)
+                next_attempts = prev_attempts + 1
+                if next_attempts >= LOGIN_MAX_ATTEMPTS:
+                    until_iso = (now_dt + timedelta(seconds=LOGIN_LOCK_SECONDS)).isoformat()
+                    conn.execute(
+                        "UPDATE users SET failed_login_attempts = 0, locked_until = ? WHERE id = ?",
+                        (until_iso, row["id"]),
+                    )
+                    conn.commit()
+                    return (
+                        jsonify(
+                            {
+                                "error": "Too many wrong sign-in attempts. Try after 2 min.",
+                                "retry_after": LOGIN_LOCK_SECONDS,
+                            }
+                        ),
+                        429,
+                    )
+                conn.execute(
+                    "UPDATE users SET failed_login_attempts = ?, locked_until = '' WHERE id = ?",
+                    (next_attempts, row["id"]),
+                )
+                conn.commit()
+                left = LOGIN_MAX_ATTEMPTS - next_attempts
+                return (
+                    jsonify(
+                        {
+                            "error": f"Invalid email or password. ({left} attempt{'s' if left > 1 else ''} remaining before 2 min limit.)"
+                        }
+                    ),
+                    401,
+                )
+
+            if int(row["failed_login_attempts"] or 0) or (row["locked_until"] if "locked_until" in row.keys() else ""):
+                conn.execute(
+                    "UPDATE users SET failed_login_attempts = 0, locked_until = '' WHERE id = ?",
+                    (row["id"],),
+                )
+                conn.commit()
+        else:
+            unknown = dict(session.get("unknown_login_attempts") or {})
+            entry = unknown.get(email, {"count": 0, "until": 0})
+            now_ts = int(now_dt.timestamp())
+            if int(entry.get("until", 0)) > now_ts:
+                wait_sec = int(entry["until"]) - now_ts
+                return (
+                    jsonify(
+                        {
+                            "error": f"Too many wrong sign-in attempts. Try after 2 min ({wait_sec}s remaining).",
+                            "retry_after": wait_sec,
+                        }
+                    ),
+                    429,
+                )
+            next_count = int(entry.get("count", 0)) + 1
+            if next_count >= LOGIN_MAX_ATTEMPTS:
+                unknown[email] = {"count": 0, "until": now_ts + LOGIN_LOCK_SECONDS}
+                session["unknown_login_attempts"] = unknown
+                return (
+                    jsonify(
+                        {
+                            "error": "Too many wrong sign-in attempts. Try after 2 min.",
+                            "retry_after": LOGIN_LOCK_SECONDS,
+                        }
+                    ),
+                    429,
+                )
+            unknown[email] = {"count": next_count, "until": 0}
+            session["unknown_login_attempts"] = unknown
+            left = LOGIN_MAX_ATTEMPTS - next_count
+            return (
+                jsonify(
+                    {
+                        "error": f"Invalid email or password. ({left} attempt{'s' if left > 1 else ''} remaining before 2 min limit.)"
+                    }
+                ),
+                401,
+            )
 
     session.pop("unlocked_cards", None)
     session["user_id"] = row["id"]
     session["user_email"] = row["email"]
     role = row["role"] if "role" in row.keys() else "user"
     return jsonify({"user": {"id": row["id"], "name": row["name"], "email": row["email"], "role": role}})
+
+
+@app.route("/api/auth/forgot-password", methods=["POST"])
+def api_auth_forgot_password() -> tuple[Response, int] | Response:
+    """Send a 6-digit password reset OTP to the registered user's email."""
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email") or "").strip().lower()[:120]
+    if not email or "@" not in email:
+        return jsonify({"error": "Please enter a valid email address."}), 400
+
+    _, _, smtp_user, smtp_pass, _ = _smtp_config()
+    if not smtp_user or not smtp_pass:
+        return (
+            jsonify(
+                {
+                    "error": "Email OTP service is not configured yet. Add SMTP_USER and SMTP_PASS (Gmail App Password) in Vercel Environment Variables, or ask the Admin to reset your password."
+                }
+            ),
+            503,
+        )
+
+    now_dt = datetime.now(timezone.utc)
+    now_iso = now_dt.isoformat()
+    expires_iso = (now_dt + timedelta(minutes=OTP_EXPIRY_MINUTES)).isoformat()
+
+    with get_connection() as conn:
+        user_row = conn.execute(
+            "SELECT id, name, email FROM users WHERE LOWER(email) = ?", (email,)
+        ).fetchone()
+        if not user_row:
+            return jsonify(
+                {
+                    "sent": True,
+                    "message": "If an account exists for that email, a 6-digit OTP has been sent (valid for 10 minutes).",
+                }
+            )
+
+        recent = conn.execute(
+            "SELECT created_at FROM password_reset_codes WHERE user_id = ? AND used = 0 ORDER BY id DESC LIMIT 1",
+            (user_row["id"],),
+        ).fetchone()
+        if recent:
+            created_dt = _parse_iso_utc(recent["created_at"])
+            if created_dt and (now_dt - created_dt).total_seconds() < 30:
+                wait_s = max(1, 30 - int((now_dt - created_dt).total_seconds()))
+                return (
+                    jsonify({"error": f"Please wait {wait_s}s before requesting another OTP."}),
+                    429,
+                )
+
+        conn.execute(
+            "UPDATE password_reset_codes SET used = 1 WHERE user_id = ? AND used = 0",
+            (user_row["id"],),
+        )
+        otp = f"{secrets.randbelow(1000000):06d}"
+        code_id = insert_returning_id(
+            conn,
+            "INSERT INTO password_reset_codes (user_id, email, code_hash, attempts, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?, 0, ?)",
+            (user_row["id"], user_row["email"], generate_password_hash(otp), expires_iso, now_iso),
+        )
+        conn.commit()
+
+    sent_ok, err_reason = _send_otp_email(user_row["email"], user_row["name"], otp)
+    if not sent_ok:
+        with get_connection() as conn:
+            conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (code_id,))
+            conn.commit()
+        return jsonify({"error": f"Unable to send OTP email ({err_reason})."}), 502
+
+    return jsonify(
+        {
+            "sent": True,
+            "message": f"If an account exists for that email, a 6-digit OTP has been sent (valid for {OTP_EXPIRY_MINUTES} minutes).",
+        }
+    )
+
+
+@app.route("/api/auth/reset-password", methods=["POST"])
+def api_auth_reset_password() -> tuple[Response, int] | Response:
+    """Verify the 6-digit email OTP and update the user's password."""
+    data = request.get_json(silent=True) or {}
+    email = str(data.get("email") or "").strip().lower()[:120]
+    otp = str(data.get("otp") or "").strip()
+    new_password = str(data.get("password") or "")
+
+    if not email or "@" not in email:
+        return jsonify({"error": "Valid email address is required."}), 400
+    if not re.fullmatch(r"\d{6}", otp):
+        return jsonify({"error": "Enter the 6-digit numeric OTP sent to your email."}), 400
+    if len(new_password) < 6:
+        return jsonify({"error": "New password must be at least 6 characters."}), 400
+
+    now_dt = datetime.now(timezone.utc)
+    with get_connection() as conn:
+        code_row = conn.execute(
+            "SELECT * FROM password_reset_codes WHERE LOWER(email) = ? AND used = 0 ORDER BY id DESC LIMIT 1",
+            (email,),
+        ).fetchone()
+        if not code_row:
+            return jsonify({"error": "No active OTP found. Please request a new OTP."}), 400
+
+        expires_dt = _parse_iso_utc(code_row["expires_at"])
+        if not expires_dt or expires_dt <= now_dt:
+            conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (code_row["id"],))
+            conn.commit()
+            return jsonify({"error": "OTP has expired. Please request a new OTP."}), 400
+
+        if int(code_row["attempts"] or 0) >= 5:
+            conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (code_row["id"],))
+            conn.commit()
+            return jsonify({"error": "Too many wrong OTP attempts. Request a new OTP."}), 429
+
+        if not check_password_hash(code_row["code_hash"], otp):
+            conn.execute(
+                "UPDATE password_reset_codes SET attempts = attempts + 1 WHERE id = ?",
+                (code_row["id"],),
+            )
+            conn.commit()
+            return jsonify({"error": "Invalid verification OTP."}), 401
+
+        conn.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (code_row["id"],))
+        conn.execute(
+            "UPDATE users SET password_hash = ?, failed_login_attempts = 0, locked_until = '' WHERE id = ?",
+            (generate_password_hash(new_password), code_row["user_id"]),
+        )
+        conn.commit()
+
+    return jsonify(
+        {
+            "reset": True,
+            "message": "Password updated successfully. You can now sign in with your new password.",
+        }
+    )
 
 
 @app.route("/api/auth/logout", methods=["POST"])
@@ -979,7 +1270,7 @@ def api_admin_reset_user_password(target_id: int) -> tuple[Response, int] | Resp
         if not row:
             return jsonify({"error": "User not found."}), 404
         conn.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
+            "UPDATE users SET password_hash = ?, failed_login_attempts = 0, locked_until = '' WHERE id = ?",
             (generate_password_hash(new_password), target_id),
         )
         conn.commit()
