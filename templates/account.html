@@ -139,8 +139,7 @@
         });
         window.location.href = "/";
       } catch (err) {
-        ARCardApp.showFormStatus(st, err.message, true);
-        ARCardApp.toast(err.message, true);
+        ARCardApp.handleLoginError(st, document.getElementById("acct-login-form"), err);
       }
     };
 
