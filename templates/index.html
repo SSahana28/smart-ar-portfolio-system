@@ -175,10 +175,19 @@
 <script>
   document.addEventListener("DOMContentLoaded", async () => {
     const guestBtn = document.getElementById("guest-enter-btn");
-    if (guestBtn) {
+    const entAuth = document.getElementById("entrance-auth");
+    const hubMain = document.getElementById("hub-main");
+    let cardsLoaded = false;
+
+    const loadCardsWhenReady = () => {
+      if (typeof loadCards === "function") loadCards();
+    };
+
+    if (guestBtn && entAuth && hubMain) {
       guestBtn.onclick = () => {
-        document.getElementById("entrance-auth").classList.add("hidden");
-        document.getElementById("hub-main").classList.remove("hidden");
+        entAuth.classList.add("hidden");
+        hubMain.classList.remove("hidden");
+        loadCardsWhenReady();
       };
     }
 
@@ -257,26 +266,40 @@
       </div>
     `;
 
-    const myGrid = document.getElementById("my-home-grid");
-    if (myGrid) {
-      try {
-        const { cards: myCards } = await ARCardApp.api("/api/cards?mine=1");
-        myGrid.innerHTML = myCards.length
-          ? myCards.map(renderCardTile).join("")
-          : '<div class="panel muted">You haven\'t created a card yet. <a href="/studio">Create one in Studio</a>.</div>';
-      } catch (err) {
-        myGrid.innerHTML = `<div class="panel" style="color:var(--danger);">${ARCardApp.escapeHtml(err.message)}</div>`;
+    async function loadCards() {
+      if (cardsLoaded) return;
+      cardsLoaded = true;
+      const myGrid = document.getElementById("my-home-grid");
+      const grid = document.getElementById("showcase-grid");
+      const tasks = [
+        ARCardApp.api("/api/cards")
+          .then(({ cards }) => {
+            grid.innerHTML = cards.length
+              ? cards.map(renderCardTile).join("")
+              : '<div class="panel muted">No public cards yet.</div>';
+          })
+          .catch((err) => {
+            grid.innerHTML = `<div class="panel" style="color:var(--danger);">${ARCardApp.escapeHtml(err.message)}</div>`;
+          }),
+      ];
+      if (myGrid) {
+        tasks.push(
+          ARCardApp.api("/api/cards?mine=1")
+            .then(({ cards: myCards }) => {
+              myGrid.innerHTML = myCards.length
+                ? myCards.map(renderCardTile).join("")
+                : '<div class="panel muted">You haven\'t created a card yet. <a href="/studio">Create one in Studio</a>.</div>';
+            })
+            .catch((err) => {
+              myGrid.innerHTML = `<div class="panel" style="color:var(--danger);">${ARCardApp.escapeHtml(err.message)}</div>`;
+            })
+        );
       }
+      await Promise.all(tasks);
     }
 
-    const grid = document.getElementById("showcase-grid");
-    try {
-      const { cards } = await ARCardApp.api("/api/cards");
-      grid.innerHTML = cards.length
-        ? cards.map(renderCardTile).join("")
-        : '<div class="panel muted">No public cards yet.</div>';
-    } catch (err) {
-      grid.innerHTML = `<div class="panel" style="color:var(--danger);">${ARCardApp.escapeHtml(err.message)}</div>`;
+    if (hubMain && !hubMain.classList.contains("hidden")) {
+      loadCards();
     }
   });
 </script>
