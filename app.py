@@ -16,6 +16,7 @@ from flask import (
     Flask,
     Response,
     abort,
+    g,
     jsonify,
     render_template,
     request,
@@ -99,16 +100,21 @@ def _load_or_create_secret_key() -> str:
 app = Flask(__name__, template_folder="templates", static_folder="static")
 app.secret_key = _load_or_create_secret_key()
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 86400
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 init_db()
 _pg_initialized = using_postgres()
+_USER_UNSET = object()
 
 
 @app.before_request
 def ensure_db_ready() -> None:
-    """Ensure SQLite or PostgreSQL schema and seed data exist."""
+    """Ensure SQLite or PostgreSQL schema and seed data exist (skipping static assets)."""
     global _pg_initialized
+    g._cached_user = _USER_UNSET
+    if request.path.startswith("/static/"):
+        return
     if using_postgres():
         if not _pg_initialized:
             init_db()
@@ -119,11 +125,15 @@ def ensure_db_ready() -> None:
 
 @app.after_request
 def apply_security_headers(response: Response) -> Response:
-    """Attach standard browser security headers to every response."""
+    """Attach standard browser security and static cache headers to every response."""
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(self)")
+    if request.path.startswith("/static/") and response.status_code == 200:
+        response.headers.setdefault(
+            "Cache-Control", "public, max-age=86400, stale-while-revalidate=604800"
+        )
     return response
 
 
@@ -187,10 +197,15 @@ def _sanitize_portfolio(items: Any) -> list[dict[str, str]]:
 
 
 def _current_user() -> dict[str, Any] | None:
-    """Return the authenticated user dict (including RBAC role) for the active session, or None."""
+    """Return the authenticated user dict (memoized per request on flask.g), or None."""
+    cached = getattr(g, "_cached_user", _USER_UNSET)
+    if cached is not _USER_UNSET:
+        return cached  # type: ignore[return-value]
+
     user_id = session.get("user_id")
     user_email = session.get("user_email")
     if not user_id:
+        g._cached_user = None
         return None
     with get_connection() as conn:
         if user_email:
@@ -211,8 +226,11 @@ def _current_user() -> dict[str, Any] | None:
     if not row:
         session.pop("user_id", None)
         session.pop("user_email", None)
+        g._cached_user = None
         return None
-    return dict(row)
+    user_dict = dict(row)
+    g._cached_user = user_dict
+    return user_dict
 
 
 def _require_admin() -> tuple[dict[str, Any] | None, tuple[Response, int] | None]:
@@ -328,10 +346,19 @@ def admin_page() -> tuple[str, int] | str:
 @app.route("/card/<card_id>")
 def card_viewer_page(card_id: str) -> str:
     """Render the interactive 3D AR Portfolio Layer with virtual category buttons."""
-    row = _get_card_row_or_404(card_id)
-    card = _serialize_for_viewer(row)
+    normalized = card_id.strip().upper()
     src = request.args.get("src", "direct")
-    _record_event(card["card_id"], "scan" if src in {"qr", "ar_camera"} else "view", src)
+    ev = "scan" if src in {"qr", "ar_camera"} else "view"
+    clean_src = src if src in VALID_SOURCES else "direct"
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM cards WHERE UPPER(card_id) = ?", (normalized,)).fetchone()
+        if row is None:
+            abort(404, description=f"Card '{normalized}' not found.")
+        card = _serialize_for_viewer(row)
+        conn.execute(
+            "INSERT INTO analytics_events (card_id, event_type, source, created_at) VALUES (?, ?, ?, ?)",
+            (card["card_id"].upper(), ev, clean_src, utc_now_iso()),
+        )
     return render_template("card.html", card=card)
 
 
@@ -851,26 +878,26 @@ def api_admin_overview() -> tuple[Response, int] | Response:
             """
         ).fetchall()
 
-        ev_counts = conn.execute(
-            "SELECT event_type, COUNT(*) AS cnt FROM analytics_events GROUP BY event_type"
-        ).fetchall()
-
-        card_ev_rows = conn.execute(
-            """
-            SELECT card_id,
-                   SUM(CASE WHEN event_type IN ('scan','view') THEN 1 ELSE 0 END) AS scans,
-                   SUM(CASE WHEN event_type LIKE 'click_%' THEN 1 ELSE 0 END) AS clicks
-            FROM analytics_events
-            GROUP BY card_id
-            """
+        grouped_ev = conn.execute(
+            "SELECT card_id, event_type, COUNT(*) AS cnt FROM analytics_events GROUP BY card_id, event_type"
         ).fetchall()
 
         recent_events = conn.execute(
             "SELECT card_id, event_type, source, created_at FROM analytics_events ORDER BY id DESC LIMIT 25"
         ).fetchall()
 
-    ev_map = {r["event_type"]: r["cnt"] for r in ev_counts}
-    card_stats = {r["card_id"]: {"scans": r["scans"] or 0, "clicks": r["clicks"] or 0} for r in card_ev_rows}
+    ev_map: dict[str, int] = {}
+    card_stats: dict[str, dict[str, int]] = {}
+    for r in grouped_ev:
+        et = r["event_type"]
+        cnt = int(r["cnt"] or 0)
+        ev_map[et] = ev_map.get(et, 0) + cnt
+        cid = r["card_id"]
+        st = card_stats.setdefault(cid, {"scans": 0, "clicks": 0})
+        if et in {"scan", "view"}:
+            st["scans"] += cnt
+        elif et.startswith("click_"):
+            st["clicks"] += cnt
 
     cards_out = []
     for r in cards_rows:
