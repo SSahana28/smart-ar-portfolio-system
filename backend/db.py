@@ -234,9 +234,9 @@ def generate_next_card_id(conn: Any) -> str:
 
 def get_admin_emails() -> set[str]:
     """Return lowercase admin/developer emails configured via ADMIN_EMAILS env var."""
-    raw = os.environ.get("ADMIN_EMAILS", "sahana@smartar.app")
+    raw = os.environ.get("ADMIN_EMAILS", "ssahana932005@gmail.com")
     emails = {e.strip().lower() for e in raw.split(",") if e.strip()}
-    emails.add("sahana@smartar.app")
+    emails.add("ssahana932005@gmail.com")
     return emails
 
 
@@ -319,19 +319,36 @@ def init_db() -> None:
             "DELETE FROM analytics_events WHERE card_id IN ('AR102', 'AR103', 'AR104') AND card_id NOT IN (SELECT card_id FROM cards)"
         )
 
-        # Migrate legacy demo admin email/academic metadata away from PESCE Mandya strings
-        has_new_admin = conn.execute(
-            "SELECT id FROM users WHERE LOWER(email) = ?", ("sahana@smartar.app",)
+        # Promote ssahana932005@gmail.com as the sole Admin, preserve AR101 ownership, and remove legacy demo admin(s)
+        real_admin = conn.execute(
+            "SELECT id, name FROM users WHERE LOWER(email) = ?", ("ssahana932005@gmail.com",)
         ).fetchone()
-        if not has_new_admin:
+        if real_admin:
             conn.execute(
-                "UPDATE users SET email = 'sahana@smartar.app' WHERE LOWER(email) = 'sahana@pesce.example'"
+                """
+                UPDATE cards
+                SET user_id = ?,
+                    name = CASE WHEN LOWER(email) IN ('sahana@smartar.app', 'sahana@pesce.example') THEN ? ELSE name END,
+                    email = CASE WHEN LOWER(email) IN ('sahana@smartar.app', 'sahana@pesce.example') THEN 'ssahana932005@gmail.com' ELSE email END
+                WHERE card_id = 'AR101'
+                  AND user_id IN (SELECT id FROM users WHERE LOWER(email) IN ('sahana@smartar.app', 'sahana@pesce.example'))
+                """,
+                (int(real_admin["id"]), real_admin["name"]),
             )
+            for old_admin in ("sahana@smartar.app", "sahana@pesce.example"):
+                conn.execute("DELETE FROM users WHERE LOWER(email) = ?", (old_admin,))
+        else:
+            conn.execute(
+                "UPDATE users SET email = 'ssahana932005@gmail.com', name = 'Sahana', role = 'admin' WHERE LOWER(email) IN ('sahana@smartar.app', 'sahana@pesce.example')"
+            )
+            conn.execute(
+                "UPDATE cards SET name = 'Sahana', email = 'ssahana932005@gmail.com' WHERE card_id = 'AR101' AND LOWER(email) IN ('sahana@smartar.app', 'sahana@pesce.example')"
+            )
+
         conn.execute(
             """
             UPDATE cards
-            SET email = CASE WHEN LOWER(email) = 'sahana@pesce.example' THEN 'sahana@smartar.app' ELSE email END,
-                designation = CASE WHEN designation LIKE '%7th Sem%' OR designation LIKE '%CS&E%' THEN 'AR Systems & Full-Stack Lead' ELSE designation END,
+            SET designation = CASE WHEN designation LIKE '%7th Sem%' OR designation LIKE '%CS&E%' THEN 'AR Systems & Full-Stack Lead' ELSE designation END,
                 company = CASE WHEN LOWER(company) LIKE '%pesce%' THEN 'Smart AR Studio' ELSE company END,
                 location = CASE WHEN LOWER(location) LIKE '%mandya%' THEN 'Bengaluru, India' ELSE location END,
                 resume_summary = CASE WHEN LOWER(resume_summary) LIKE '%pesce%' OR resume_summary LIKE '%7th Semester%' THEN 'Full-Stack & Augmented Reality Developer. Focus: Augmented Reality, Cloud APIs, and Applied ML.' ELSE resume_summary END
@@ -344,10 +361,11 @@ def init_db() -> None:
 
 
 def _seed_demo_data(conn: Any) -> None:
-    """Populate the initial Admin/Developer profile (S Sahana / AR101)."""
+    """Populate the initial Admin/Developer profile (Sahana / AR101)."""
     now = utc_now_iso()
+    default_pw = os.environ.get("DEFAULT_ADMIN_PASSWORD", "sahana123")
     team_accounts = [
-        ("AR101", "S Sahana", "sahana@smartar.app", "sahana123", "admin"),
+        ("AR101", "Sahana", "ssahana932005@gmail.com", default_pw, "admin"),
     ]
     owner_ids: dict[str, int] = {}
     for card_id, name, email, pw, role in team_accounts:
@@ -364,11 +382,11 @@ def _seed_demo_data(conn: Any) -> None:
     demo_cards = [
         {
             "card_id": "AR101",
-            "name": "S Sahana",
+            "name": "Sahana",
             "designation": "AR Systems & Full-Stack Lead",
             "company": "Smart AR Studio",
             "phone": "+91 90000 10001",
-            "email": "sahana@smartar.app",
+            "email": "ssahana932005@gmail.com",
             "website": "https://github.com",
             "location": "Bengaluru, India",
             "linkedin": "https://www.linkedin.com",
