@@ -441,11 +441,60 @@ window.ARCardApp = {
       }
     });
   },
+
+  initPWA() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    const installBtn = document.getElementById("install-app-btn");
+    if (!installBtn) return;
+
+    const isStandalone =
+      window.matchMedia?.("(display-mode: standalone)")?.matches ||
+      window.navigator.standalone === true;
+    if (isStandalone) return;
+
+    let deferredPrompt = null;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.classList.remove("hidden");
+    });
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    if (isIOS) {
+      installBtn.classList.remove("hidden");
+    }
+
+    installBtn.addEventListener("click", async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const choice = await deferredPrompt.userChoice.catch(() => null);
+        deferredPrompt = null;
+        if (choice && choice.outcome === "accepted") {
+          installBtn.classList.add("hidden");
+          this.toast("Installing Smart AR Portfolio app...");
+        }
+        return;
+      }
+      if (isIOS) {
+        this.toast("On iPhone/iPad: tap Share (↑) then Add to Home Screen.");
+      }
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredPrompt = null;
+      installBtn.classList.add("hidden");
+      this.toast("Smart AR Portfolio installed as an app!");
+    });
+  },
 };
 
 document.addEventListener("DOMContentLoaded", () => {
   window.ARCardApp.attachPasswordToggles();
   window.ARCardApp.initForgotPasswordModal();
+  window.ARCardApp.initPWA();
 
   const navLogout = document.getElementById("nav-logout-btn");
   if (navLogout) {
