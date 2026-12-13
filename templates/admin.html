@@ -63,6 +63,21 @@
         </tbody>
       </table>
     </div>
+    <form id="adm-reset-panel" class="panel mt-2 hidden" style="padding:16px; background:rgba(11,7,30,0.65);">
+      <div class="flex-between mb-2">
+        <div>
+          <strong>Reset User Password</strong>
+          <div id="adm-reset-target-label" class="muted" style="font-size:0.84rem;"></div>
+        </div>
+        <button type="button" id="adm-reset-cancel" class="btn btn-sm">Cancel</button>
+      </div>
+      <div class="flex gap-1" style="align-items:center; flex-wrap:wrap;">
+        <div style="flex:1; min-width:220px;">
+          <input id="adm-reset-pw" type="password" class="input" required minlength="6" placeholder="New password (min 6 chars)" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Save New Password</button>
+      </div>
+    </form>
   </div>
 
   <!-- Card Moderation -->
@@ -128,6 +143,9 @@
                 <button type="button" class="btn btn-sm role-btn" data-id="${u.id}" data-role="${nextRole}">
                   ${u.role === "admin" ? "Set User" : "Make Admin"}
                 </button>
+                <button type="button" class="btn btn-sm reset-pw-btn" data-id="${u.id}" data-email="${ARCardApp.escapeHtml(u.email)}">
+                  Reset PW
+                </button>
                 <button type="button" class="btn btn-danger btn-sm del-user-btn" data-id="${u.id}">Delete</button>
               `}
             </td>
@@ -143,6 +161,17 @@
           });
           ARCardApp.toast(`Updated role to ${btn.dataset.role}`);
           loadAdminData();
+        };
+      });
+
+      uBody.querySelectorAll(".reset-pw-btn").forEach((btn) => {
+        btn.onclick = () => {
+          const panel = document.getElementById("adm-reset-panel");
+          panel.dataset.targetId = btn.dataset.id;
+          document.getElementById("adm-reset-target-label").textContent = `Setting a new temporary password for ${btn.dataset.email} (#${btn.dataset.id})`;
+          document.getElementById("adm-reset-pw").value = "";
+          panel.classList.remove("hidden");
+          document.getElementById("adm-reset-pw").focus();
         };
       });
 
@@ -213,6 +242,28 @@
   document.addEventListener("DOMContentLoaded", () => {
     loadAdminData();
     document.getElementById("refresh-admin-btn").onclick = loadAdminData;
+
+    const resetPanel = document.getElementById("adm-reset-panel");
+    document.getElementById("adm-reset-cancel").onclick = () => {
+      resetPanel.classList.add("hidden");
+      document.getElementById("adm-reset-pw").value = "";
+    };
+    resetPanel.onsubmit = async (e) => {
+      e.preventDefault();
+      const targetId = resetPanel.dataset.targetId;
+      if (!targetId) return;
+      try {
+        const res = await ARCardApp.api(`/api/admin/users/${targetId}/password`, {
+          method: "PATCH",
+          body: JSON.stringify({ password: document.getElementById("adm-reset-pw").value }),
+        });
+        ARCardApp.toast(`Password reset for ${res.email}`);
+        resetPanel.classList.add("hidden");
+        document.getElementById("adm-reset-pw").value = "";
+      } catch (err) {
+        ARCardApp.toast(err.message, true);
+      }
+    };
   });
 </script>
 {% endif %}
