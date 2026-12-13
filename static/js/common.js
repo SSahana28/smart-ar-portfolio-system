@@ -24,7 +24,10 @@ window.ARCardApp = {
     const res = await fetch(url, config);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || `Request failed (${res.status})`);
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      if (typeof data.retry_after === "number") err.retryAfter = data.retry_after;
+      throw err;
     }
     return data;
   },
@@ -294,6 +297,10 @@ window.ARCardApp = {
 
   showFormStatus(container, message, isError = true) {
     if (!container) return;
+    if (container.__lockTimer) {
+      clearInterval(container.__lockTimer);
+      container.__lockTimer = null;
+    }
     if (!message) {
       container.classList.add("hidden");
       container.textContent = "";
@@ -302,6 +309,48 @@ window.ARCardApp = {
     container.textContent = message;
     container.classList.toggle("ok", !isError);
     container.classList.remove("hidden");
+  },
+
+  startLoginLockCountdown(container, formEl, seconds) {
+    if (!container) return;
+    if (container.__lockTimer) {
+      clearInterval(container.__lockTimer);
+      container.__lockTimer = null;
+    }
+    const endTs = Date.now() + Math.max(1, Math.floor(seconds)) * 1000;
+    const renderTick = () => {
+      const rem = Math.max(0, Math.ceil((endTs - Date.now()) / 1000));
+      if (rem <= 0) {
+        clearInterval(container.__lockTimer);
+        container.__lockTimer = null;
+        this.showFormStatus(container, "2-minute cooldown complete. You can try signing in again.", false);
+        return;
+      }
+      container.textContent = `Too many wrong sign-in attempts. Try after 2 min (${rem}s remaining).`;
+      container.classList.remove("ok", "hidden");
+    };
+    renderTick();
+    container.__lockTimer = setInterval(renderTick, 1000);
+
+    const emailEl = formEl?.querySelector('input[type="email"]');
+    if (emailEl && !emailEl.dataset.lockResetBound) {
+      emailEl.dataset.lockResetBound = "1";
+      emailEl.addEventListener("input", () => {
+        if (container.__lockTimer) {
+          clearInterval(container.__lockTimer);
+          container.__lockTimer = null;
+        }
+      });
+    }
+  },
+
+  handleLoginError(container, formEl, err) {
+    if (err && typeof err.retryAfter === "number" && err.retryAfter > 0) {
+      this.startLoginLockCountdown(container, formEl, err.retryAfter);
+    } else {
+      this.showFormStatus(container, err?.message || "Sign-in failed.", true);
+    }
+    this.toast(err?.message || "Sign-in failed.", true);
   },
 
   initForgotPasswordModal() {
