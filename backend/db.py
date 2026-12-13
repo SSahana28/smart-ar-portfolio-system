@@ -18,7 +18,7 @@ from werkzeug.security import generate_password_hash
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DB_PATH = os.path.join(BASE_DIR, "data", "smart_ar_portfolio.db")
-SCHEMA_VERSION = "2026-12-13-v4"
+SCHEMA_VERSION = "2026-12-13-v5"
 _pg_local = threading.local()
 
 
@@ -317,9 +317,24 @@ def init_db() -> None:
                 email TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT 'user',
+                failed_login_attempts INTEGER NOT NULL DEFAULT 0,
+                locked_until TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             )
             """,
+            f"""
+            CREATE TABLE IF NOT EXISTS password_reset_codes (
+                id {pk_col},
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                email TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at TEXT NOT NULL,
+                used INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX IF NOT EXISTS idx_reset_codes_email ON password_reset_codes(email)",
             f"""
             CREATE TABLE IF NOT EXISTS cards (
                 id {pk_col},
@@ -368,10 +383,16 @@ def init_db() -> None:
 
         if getattr(conn, "is_postgres", False):
             conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user'")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0")
+            conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TEXT NOT NULL DEFAULT ''")
         else:
             ucols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
             if "role" not in ucols:
                 conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+            if "failed_login_attempts" not in ucols:
+                conn.execute("ALTER TABLE users ADD COLUMN failed_login_attempts INTEGER NOT NULL DEFAULT 0")
+            if "locked_until" not in ucols:
+                conn.execute("ALTER TABLE users ADD COLUMN locked_until TEXT NOT NULL DEFAULT ''")
 
         existing_users = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()["cnt"]
         if existing_users == 0:
