@@ -79,6 +79,11 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertEqual(vcard.status_code, 200)
         self.assertIn(b"Sahana", vcard.data)
 
+        card_html = self.client.get("/card/AR101")
+        self.assertEqual(card_html.status_code, 200)
+        self.assertIn(b"mail.google.com/mail/?view=cm", card_html.data)
+        self.assertIn(b"Copy Email", card_html.data)
+
     def test_create_card_with_skills_resume_and_public_default(self) -> None:
         self.assertEqual(
             self.client.post(
