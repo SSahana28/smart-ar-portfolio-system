@@ -291,10 +291,112 @@ window.ARCardApp = {
       wrap.appendChild(btn);
     });
   },
+
+  showFormStatus(container, message, isError = true) {
+    if (!container) return;
+    if (!message) {
+      container.classList.add("hidden");
+      container.textContent = "";
+      return;
+    }
+    container.textContent = message;
+    container.classList.toggle("ok", !isError);
+    container.classList.remove("hidden");
+  },
+
+  initForgotPasswordModal() {
+    const modal = document.getElementById("forgot-pw-modal");
+    if (!modal) return;
+    const reqForm = document.getElementById("fp-request-form");
+    const resetForm = document.getElementById("fp-reset-form");
+    const statusBox = document.getElementById("fp-status");
+    const fpEmail = document.getElementById("fp-email");
+    const fpResetEmail = document.getElementById("fp-reset-email");
+
+    const openModal = () => {
+      const prefill =
+        document.getElementById("ent-login-email")?.value ||
+        document.getElementById("acct-login-email")?.value ||
+        document.getElementById("login-email")?.value ||
+        "";
+      if (prefill && !fpEmail.value) fpEmail.value = prefill;
+      this.showFormStatus(statusBox, "");
+      reqForm.classList.remove("hidden");
+      resetForm.classList.add("hidden");
+      modal.classList.remove("hidden");
+    };
+
+    document.querySelectorAll(".forgot-pw-trigger").forEach((btn) => {
+      btn.addEventListener("click", openModal);
+    });
+    document.getElementById("fp-close-btn")?.addEventListener("click", () => {
+      modal.classList.add("hidden");
+    });
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.classList.add("hidden");
+    });
+    document.getElementById("fp-have-otp-btn")?.addEventListener("click", () => {
+      if (fpEmail.value) fpResetEmail.value = fpEmail.value;
+      reqForm.classList.add("hidden");
+      resetForm.classList.remove("hidden");
+      this.showFormStatus(statusBox, "");
+    });
+    document.getElementById("fp-back-btn")?.addEventListener("click", () => {
+      resetForm.classList.add("hidden");
+      reqForm.classList.remove("hidden");
+      this.showFormStatus(statusBox, "");
+    });
+
+    reqForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const res = await this.api("/api/auth/forgot-password", {
+          method: "POST",
+          body: JSON.stringify({ email: fpEmail.value }),
+        });
+        fpResetEmail.value = fpEmail.value.trim();
+        reqForm.classList.add("hidden");
+        resetForm.classList.remove("hidden");
+        this.showFormStatus(statusBox, res.message, false);
+        this.toast("Verification OTP sent");
+      } catch (err) {
+        this.showFormStatus(statusBox, err.message, true);
+        this.toast(err.message, true);
+      }
+    });
+
+    resetForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pw = document.getElementById("fp-new-pw").value;
+      const confirmPw = document.getElementById("fp-confirm-pw").value;
+      if (pw !== confirmPw) {
+        this.showFormStatus(statusBox, "Passwords do not match.", true);
+        return;
+      }
+      try {
+        const res = await this.api("/api/auth/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            email: fpResetEmail.value,
+            otp: document.getElementById("fp-otp").value,
+            password: pw,
+          }),
+        });
+        this.showFormStatus(statusBox, res.message, false);
+        this.toast("Password updated successfully");
+        resetForm.reset();
+        setTimeout(() => modal.classList.add("hidden"), 1500);
+      } catch (err) {
+        this.showFormStatus(statusBox, err.message, true);
+        this.toast(err.message, true);
+      }
+    });
+  },
 };
 
 document.addEventListener("DOMContentLoaded", () => {
   window.ARCardApp.attachPasswordToggles();
+  window.ARCardApp.initForgotPasswordModal();
 
   const navLogout = document.getElementById("nav-logout-btn");
   if (navLogout) {
