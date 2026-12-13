@@ -234,6 +234,119 @@ class SmartARPortfolioTests(unittest.TestCase):
         self.assertEqual([c["card_id"] for c in mine], ["AR101"])
         self.assertEqual(mine[0]["email"], "ssahana932005@gmail.com")
 
+    def test_login_three_strikes_lockout_try_after_2_min(self) -> None:
+        from datetime import datetime, timedelta, timezone
+        import backend.db as db
+
+        self.assertEqual(
+            self.client.post(
+                "/api/auth/register",
+                json={"name": "Lock User", "email": "lock@smartar.app", "password": "rightpw123"},
+            ).status_code,
+            201,
+        )
+        self.client.post("/api/auth/logout")
+
+        for expected_status in (401, 401):
+            r = self.client.post(
+                "/api/auth/login",
+                json={"email": "lock@smartar.app", "password": "wrongpw"},
+            )
+            self.assertEqual(r.status_code, expected_status)
+
+        r3 = self.client.post(
+            "/api/auth/login",
+            json={"email": "lock@smartar.app", "password": "wrongpw"},
+        )
+        self.assertEqual(r3.status_code, 429)
+        self.assertIn("Try after 2 min", r3.get_json()["error"])
+
+        # Locked even with right password during 2-min cooldown
+        r_blocked = self.client.post(
+            "/api/auth/login",
+            json={"email": "lock@smartar.app", "password": "rightpw123"},
+        )
+        self.assertEqual(r_blocked.status_code, 429)
+        self.assertIn("Try after 2 min", r_blocked.get_json()["error"])
+
+        # After cooldown expires, right password succeeds
+        expired = (datetime.now(timezone.utc) - timedelta(seconds=5)).isoformat()
+        with db.get_connection() as conn:
+            conn.execute("UPDATE users SET locked_until = ? WHERE email = ?", (expired, "lock@smartar.app"))
+        self.assertEqual(
+            self.client.post(
+                "/api/auth/login",
+                json={"email": "lock@smartar.app", "password": "rightpw123"},
+            ).status_code,
+            200,
+        )
+
+    def test_forgot_password_email_otp_and_reset(self) -> None:
+        import re
+        from unittest.mock import MagicMock, patch
+
+        self.assertEqual(
+            self.client.post(
+                "/api/auth/register",
+                json={"name": "OTP User", "email": "otpuser@smartar.app", "password": "oldpass123"},
+            ).status_code,
+            201,
+        )
+        self.client.post("/api/auth/logout")
+
+        # Fails gracefully with 503 if SMTP is not configured
+        os.environ.pop("SMTP_USER", None)
+        os.environ.pop("SMTP_PASS", None)
+        self.assertEqual(
+            self.client.post("/api/auth/forgot-password", json={"email": "otpuser@smartar.app"}).status_code,
+            503,
+        )
+
+        # With SMTP configured, sends 6-digit OTP and allows resetting password
+        sent_messages = []
+        mock_smtp_instance = MagicMock()
+        mock_smtp_instance.__enter__.return_value = mock_smtp_instance
+        mock_smtp_instance.send_message.side_effect = lambda msg: sent_messages.append(msg.get_content())
+
+        with patch.dict(os.environ, {"SMTP_USER": "sender@example.com", "SMTP_PASS": "apppass"}):
+            with patch("smtplib.SMTP", return_value=mock_smtp_instance):
+                res = self.client.post(
+                    "/api/auth/forgot-password",
+                    json={"email": "otpuser@smartar.app"},
+                )
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(len(sent_messages), 1)
+
+        otp_match = re.search(r"(\d{6})", sent_messages[0])
+        self.assertIsNotNone(otp_match)
+        otp = otp_match.group(1)
+
+        # Wrong OTP rejected
+        self.assertEqual(
+            self.client.post(
+                "/api/auth/reset-password",
+                json={"email": "otpuser@smartar.app", "otp": "000000" if otp != "000000" else "111111", "password": "newpass99"},
+            ).status_code,
+            401,
+        )
+
+        # Valid OTP resets password cleanly
+        reset_ok = self.client.post(
+            "/api/auth/reset-password",
+            json={"email": "otpuser@smartar.app", "otp": otp, "password": "newpass99"},
+        )
+        self.assertEqual(reset_ok.status_code, 200)
+
+        # Old password rejected, new password succeeds
+        self.assertEqual(
+            self.client.post("/api/auth/login", json={"email": "otpuser@smartar.app", "password": "oldpass123"}).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.post("/api/auth/login", json={"email": "otpuser@smartar.app", "password": "newpass99"}).status_code,
+            200,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
