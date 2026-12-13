@@ -83,6 +83,32 @@ window.ARCardApp = {
       .replaceAll("'", "&#39;");
   },
 
+  async copyText(text, successMsg) {
+    const val = String(text || "").trim();
+    if (!val) return false;
+    try {
+      await navigator.clipboard.writeText(val);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = val;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    this.toast(successMsg || `Copied: ${val}`);
+    return true;
+  },
+
+  gmailComposeUrl(email, name = "") {
+    const to = encodeURIComponent(String(email || "").trim());
+    const su = encodeURIComponent(name ? `Hello ${name} — via Smart AR Card` : "Hello — via Smart AR Card");
+    return `https://mail.google.com/mail/?view=cm&fs=1&to=${to}&su=${su}`;
+  },
+
   initials(name) {
     const parts = String(name || "AR").trim().split(/\s+/);
     return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() || "").join("") || "AR";
