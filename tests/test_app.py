@@ -166,6 +166,7 @@ class SmartARPortfolioTests(unittest.TestCase):
 
         # Simulate pre-migration DB having legacy demo admin owning AR101 + registered user ssahana932005@gmail.com
         with db.get_connection() as conn:
+            conn.execute("DELETE FROM app_meta")
             conn.execute("UPDATE users SET email = 'sahana@smartar.app', name = 'S Sahana' WHERE LOWER(email) = 'ssahana932005@gmail.com'")
             conn.execute("UPDATE cards SET email = 'sahana@smartar.app', name = 'S Sahana' WHERE card_id = 'AR101'")
             db.insert_returning_id(
