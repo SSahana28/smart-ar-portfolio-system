@@ -48,7 +48,7 @@
       <form id="acct-login-form">
         <div class="field">
           <label for="acct-login-email">Email</label>
-          <input id="acct-login-email" type="email" class="input" required placeholder="sahana@smartar.app" />
+          <input id="acct-login-email" type="email" class="input" required placeholder="you@example.com" />
         </div>
         <div class="field">
           <label for="acct-login-password">Password</label>
@@ -56,11 +56,9 @@
         </div>
         <button type="submit" class="btn btn-primary">Sign In</button>
       </form>
-      <hr style="border:none; border-top:1px solid var(--border); margin:18px 0;" />
-      <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">Admin Demo Profile (Card PIN: <code>1234</code>):</div>
-      <div class="flex gap-1" style="flex-wrap:wrap;">
-        <button type="button" class="btn btn-sm demo-acct-btn" data-email="sahana@smartar.app" data-pw="sahana123">S Sahana (AR101 &bull; Admin)</button>
-      </div>
+      <p class="muted" style="font-size:0.84rem; margin-top:14px; margin-bottom:0;">
+        Sign in with your registered email and password. Administrator access is enabled on the configured Admin account.
+      </p>
     </div>
 
     <div class="panel">
@@ -136,14 +134,6 @@
         window.location.href = "/";
       } catch (err) { ARCardApp.toast(err.message, true); }
     };
-
-    document.querySelectorAll(".demo-acct-btn").forEach((btn) => {
-      btn.onclick = () => {
-        document.getElementById("acct-login-email").value = btn.dataset.email;
-        document.getElementById("acct-login-password").value = btn.dataset.pw;
-        document.getElementById("acct-login-form").requestSubmit();
-      };
-    });
 
     document.getElementById("acct-reg-form").onsubmit = async (e) => {
       e.preventDefault();

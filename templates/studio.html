@@ -22,18 +22,16 @@
       <form id="login-form">
         <div class="field">
           <label for="login-email">Email</label>
-          <input id="login-email" type="email" class="input" required placeholder="sahana@smartar.app" />
+          <input id="login-email" type="email" class="input" required placeholder="you@example.com" />
         </div>
         <div class="field">
           <label for="login-password">Password</label>
           <input id="login-password" type="password" class="input" required placeholder="••••••••" />
         </div>
         <button type="submit" class="btn btn-primary">Sign In</button>
-        <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;" />
-        <div class="muted" style="font-size:0.82rem; margin-bottom:8px;">Admin Demo Profile (Card PIN: <code>1234</code>):</div>
-        <div class="flex gap-1" style="flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm demo-login-btn" data-email="sahana@smartar.app" data-pw="sahana123">S Sahana (AR101 &bull; Admin)</button>
-        </div>
+        <p class="muted" style="font-size:0.82rem; margin-top:12px; margin-bottom:0;">
+          Sign in with your registered email and password. Administrator access is enabled on the configured Admin account.
+        </p>
       </form>
     </div>
 
@@ -71,7 +69,7 @@
           <div class="grid grid-2">
             <div class="field">
               <label for="f-name">Full Name *</label>
-              <input id="f-name" class="input" required placeholder="S Sahana" />
+              <input id="f-name" class="input" required placeholder="Your Name" />
             </div>
             <div class="field">
               <label for="f-designation">Role / Designation</label>
@@ -105,7 +103,7 @@
             </div>
             <div class="field">
               <label for="f-email">Contact Email</label>
-              <input id="f-email" type="email" class="input" placeholder="sahana@smartar.app" />
+              <input id="f-email" type="email" class="input" placeholder="you@example.com" />
             </div>
             <div class="field">
               <label for="f-location">Location / City</label>
@@ -469,14 +467,6 @@
         window.location.reload();
       } catch (err) { ARCardApp.toast(err.message, true); }
     };
-
-    document.querySelectorAll(".demo-login-btn").forEach((btn) => {
-      btn.onclick = () => {
-        document.getElementById("login-email").value = btn.dataset.email;
-        document.getElementById("login-password").value = btn.dataset.pw;
-        document.getElementById("login-form").requestSubmit();
-      };
-    });
 
     document.getElementById("register-form").onsubmit = async (e) => {
       e.preventDefault();

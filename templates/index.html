@@ -20,7 +20,7 @@
         <form id="entrance-login-form">
           <div class="field">
             <label for="ent-login-email">Email</label>
-            <input id="ent-login-email" type="email" class="input" required placeholder="you@smartar.app" />
+            <input id="ent-login-email" type="email" class="input" required placeholder="you@example.com" />
           </div>
           <div class="field">
             <label for="ent-login-pw">Password</label>
@@ -28,11 +28,9 @@
           </div>
           <button type="submit" class="btn btn-primary">Sign In &amp; Enter</button>
         </form>
-        <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
-        <div class="muted" style="font-size:0.84rem; margin-bottom:8px;">Admin Demo Profile (Card Access PIN: <code>1234</code>):</div>
-        <div class="flex gap-1" style="flex-wrap:wrap;">
-          <button type="button" class="btn btn-sm ent-demo-btn" data-email="sahana@smartar.app" data-pw="sahana123">S Sahana (AR101 &bull; Admin)</button>
-        </div>
+        <p class="muted" style="font-size:0.84rem; margin-top:14px; margin-bottom:0;">
+          Sign in with your registered email and password. Administrator access is enabled on the configured Admin account.
+        </p>
       </div>
 
       <div class="panel" style="background:rgba(11,7,30,0.55);">
@@ -201,13 +199,6 @@
           ARCardApp.toast(err.message, true);
         }
       };
-      document.querySelectorAll(".ent-demo-btn").forEach((btn) => {
-        btn.onclick = () => {
-          document.getElementById("ent-login-email").value = btn.dataset.email;
-          document.getElementById("ent-login-pw").value = btn.dataset.pw;
-          entLogin.requestSubmit();
-        };
-      });
     }
 
     const entReg = document.getElementById("entrance-reg-form");
