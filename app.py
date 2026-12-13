@@ -377,6 +377,29 @@ def robots_txt() -> Response:
     return Response("User-agent: *\nAllow: /\nDisallow: /api/\n", mimetype="text/plain")
 
 
+@app.route("/manifest.webmanifest")
+def pwa_manifest() -> Response:
+    """Serve the Web App Manifest so browsers and Android/Desktop can install the PWA."""
+    return send_from_directory(
+        os.path.join(BASE_DIR, "static"),
+        "manifest.webmanifest",
+        mimetype="application/manifest+json",
+    )
+
+
+@app.route("/sw.js")
+def pwa_service_worker() -> Response:
+    """Serve the root-scoped Service Worker without stale caching."""
+    resp = send_from_directory(
+        os.path.join(BASE_DIR, "static"),
+        "sw.js",
+        mimetype="application/javascript",
+    )
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return resp
+
+
 # ---------------------------------------------------------------------------
 # Authentication API
 # ---------------------------------------------------------------------------
