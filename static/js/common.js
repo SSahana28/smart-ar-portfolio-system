@@ -265,9 +265,37 @@ window.ARCardApp = {
 
     drawFrame();
   },
+  attachPasswordToggles(root = document) {
+    root.querySelectorAll('input[type="password"]').forEach((input) => {
+      if (input.dataset.pwEnhanced === "1" || input.dataset.noToggle === "1") return;
+      input.dataset.pwEnhanced = "1";
+
+      const wrap = document.createElement("div");
+      wrap.className = "pw-wrap";
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pw-toggle-btn";
+      btn.textContent = "Show";
+      btn.setAttribute("aria-label", "Show password");
+      btn.setAttribute("aria-pressed", "false");
+      btn.addEventListener("click", () => {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        btn.textContent = show ? "Hide" : "Show";
+        btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        btn.setAttribute("aria-pressed", String(show));
+      });
+      wrap.appendChild(btn);
+    });
+  },
 };
 
 document.addEventListener("DOMContentLoaded", () => {
+  window.ARCardApp.attachPasswordToggles();
+
   const navLogout = document.getElementById("nav-logout-btn");
   if (navLogout) {
     navLogout.addEventListener("click", async () => {
