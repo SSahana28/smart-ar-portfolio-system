@@ -962,6 +962,30 @@ def api_admin_update_user_role(target_id: int) -> tuple[Response, int] | Respons
     return jsonify({"id": target_id, "role": new_role})
 
 
+@app.route("/api/admin/users/<int:target_id>/password", methods=["PATCH"])
+def api_admin_reset_user_password(target_id: int) -> tuple[Response, int] | Response:
+    """Allow an admin to set a new temporary password for a user account."""
+    _, err = _require_admin()
+    if err:
+        return err
+
+    data = request.get_json(silent=True) or {}
+    new_password = str(data.get("password") or "")
+    if len(new_password) < 6:
+        return jsonify({"error": "New password must be at least 6 characters."}), 400
+
+    with get_connection() as conn:
+        row = conn.execute("SELECT id, email FROM users WHERE id = ?", (target_id,)).fetchone()
+        if not row:
+            return jsonify({"error": "User not found."}), 404
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE id = ?",
+            (generate_password_hash(new_password), target_id),
+        )
+        conn.commit()
+    return jsonify({"id": target_id, "email": row["email"], "password_reset": True})
+
+
 @app.route("/api/admin/users/<int:target_id>", methods=["DELETE"])
 def api_admin_delete_user(target_id: int) -> tuple[Response, int] | Response:
     """Delete a non-self user account and cascade-delete their cards."""
