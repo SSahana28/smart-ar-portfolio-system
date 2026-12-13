@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Smart AR-Based Interactive Business Card and Professional Portfolio System." />
   <title>{% block title %}Smart AR Business Card &amp; Portfolio System{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261213b" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20261213c" />
   {% block head_extra %}{% endblock %}
 </head>
 <body>
@@ -55,8 +55,57 @@
     </div>
   </footer>
 
+  <div id="forgot-pw-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fp-modal-title">
+    <div class="panel modal-card">
+      <div class="flex-between mb-2">
+        <div>
+          <span class="pill">Account Recovery</span>
+          <h2 id="fp-modal-title" style="margin:6px 0 2px;">Forgot Password</h2>
+        </div>
+        <button type="button" id="fp-close-btn" class="btn btn-sm" aria-label="Close">Close</button>
+      </div>
+      <div id="fp-status" class="form-status hidden"></div>
+
+      <form id="fp-request-form">
+        <p class="muted" style="font-size:0.86rem; margin-top:0;">Enter your registered email to receive a 6-digit verification OTP.</p>
+        <div class="field">
+          <label for="fp-email">Registered Email</label>
+          <input id="fp-email" type="email" class="input" required placeholder="you@example.com" />
+        </div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary btn-sm">Send 6-Digit OTP</button>
+          <button type="button" id="fp-have-otp-btn" class="btn btn-sm">I Already Have an OTP</button>
+        </div>
+      </form>
+
+      <form id="fp-reset-form" class="hidden">
+        <p class="muted" style="font-size:0.86rem; margin-top:0;">Enter the 6-digit OTP from your email and choose a new password.</p>
+        <div class="field">
+          <label for="fp-reset-email">Email</label>
+          <input id="fp-reset-email" type="email" class="input" required placeholder="you@example.com" />
+        </div>
+        <div class="field">
+          <label for="fp-otp">6-Digit OTP Code</label>
+          <input id="fp-otp" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6" class="input" required placeholder="123456" />
+        </div>
+        <div class="field">
+          <label for="fp-new-pw">New Password (min 6 chars)</label>
+          <input id="fp-new-pw" type="password" class="input" required minlength="6" placeholder="Enter new password" />
+        </div>
+        <div class="field">
+          <label for="fp-confirm-pw">Confirm New Password</label>
+          <input id="fp-confirm-pw" type="password" class="input" required minlength="6" placeholder="Re-enter new password" />
+        </div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <button type="submit" class="btn btn-emerald btn-sm">Verify OTP &amp; Set Password</button>
+          <button type="button" id="fp-back-btn" class="btn btn-sm">Resend OTP</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="{{ url_for('static', filename='js/common.js') }}?v=20261213b"></script>
+  <script src="{{ url_for('static', filename='js/common.js') }}?v=20261213c"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

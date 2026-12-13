@@ -54,7 +54,11 @@
           <label for="acct-login-password">Password</label>
           <input id="acct-login-password" type="password" class="input" required placeholder="••••••••" />
         </div>
-        <button type="submit" class="btn btn-primary">Sign In</button>
+        <div id="acct-login-status" class="form-status hidden"></div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary">Sign In</button>
+          <button type="button" class="btn btn-sm forgot-pw-trigger">Forgot Password?</button>
+        </div>
       </form>
       <p class="muted" style="font-size:0.84rem; margin-top:14px; margin-bottom:0;">
         Sign in with your registered email and password. Administrator access is enabled on the configured Admin account.
@@ -123,6 +127,8 @@
 
     document.getElementById("acct-login-form").onsubmit = async (e) => {
       e.preventDefault();
+      const st = document.getElementById("acct-login-status");
+      ARCardApp.showFormStatus(st, "");
       try {
         await ARCardApp.api("/api/auth/login", {
           method: "POST",
@@ -132,7 +138,10 @@
           }),
         });
         window.location.href = "/";
-      } catch (err) { ARCardApp.toast(err.message, true); }
+      } catch (err) {
+        ARCardApp.showFormStatus(st, err.message, true);
+        ARCardApp.toast(err.message, true);
+      }
     };
 
     document.getElementById("acct-reg-form").onsubmit = async (e) => {

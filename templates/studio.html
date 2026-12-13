@@ -28,7 +28,11 @@
           <label for="login-password">Password</label>
           <input id="login-password" type="password" class="input" required placeholder="••••••••" />
         </div>
-        <button type="submit" class="btn btn-primary">Sign In</button>
+        <div id="studio-login-status" class="form-status hidden"></div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary">Sign In</button>
+          <button type="button" class="btn btn-sm forgot-pw-trigger">Forgot Password?</button>
+        </div>
         <p class="muted" style="font-size:0.82rem; margin-top:12px; margin-bottom:0;">
           Sign in with your registered email and password. Administrator access is enabled on the configured Admin account.
         </p>
@@ -456,6 +460,8 @@
 
     document.getElementById("login-form").onsubmit = async (e) => {
       e.preventDefault();
+      const st = document.getElementById("studio-login-status");
+      ARCardApp.showFormStatus(st, "");
       try {
         await ARCardApp.api("/api/auth/login", {
           method: "POST",
@@ -465,7 +471,10 @@
           }),
         });
         window.location.reload();
-      } catch (err) { ARCardApp.toast(err.message, true); }
+      } catch (err) {
+        ARCardApp.showFormStatus(st, err.message, true);
+        ARCardApp.toast(err.message, true);
+      }
     };
 
     document.getElementById("register-form").onsubmit = async (e) => {
