@@ -187,7 +187,10 @@
 
     const actions = [];
     if (card.phone) actions.push({ label: "Call", icon: "&#128222;", href: `tel:${card.phone}`, ev: "click_phone" });
-    if (card.email) actions.push({ label: "Email", icon: "&#9993;", href: `mailto:${card.email}`, ev: "click_email" });
+    if (card.email) {
+      actions.push({ label: "Gmail", icon: "&#9993;", href: ARCardApp.gmailComposeUrl(card.email, card.name), ev: "click_email", blank: true });
+      actions.push({ label: "Mail App", icon: "&#9993;", href: `mailto:${encodeURIComponent(card.email.trim())}`, ev: "click_email", copyEmail: card.email.trim() });
+    }
     if (card.resume_url) actions.push({ label: "Resume", icon: "&#128196;", href: card.resume_url, ev: "click_resume", blank: true });
     if (card.linkedin) actions.push({ label: "LinkedIn", icon: "&#128101;", href: card.linkedin, ev: "click_linkedin", blank: true });
     if (card.github) actions.push({ label: "GitHub", icon: "&#128187;", href: card.github, ev: "click_github", blank: true });
@@ -199,14 +202,24 @@
 
     const actionsEl = document.getElementById("hud-actions");
     actionsEl.innerHTML = actions.map((a) => `
-      <a class="vbtn" href="${ARCardApp.escapeHtml(a.href)}" ${a.blank ? 'target="_blank" rel="noopener"' : ""} data-ev="${a.ev}">
+      <a class="vbtn" href="${ARCardApp.escapeHtml(a.href)}" ${a.blank ? 'target="_blank" rel="noopener"' : ""} ${a.copyEmail ? `data-copy-email="${ARCardApp.escapeHtml(a.copyEmail)}"` : ""} data-ev="${a.ev}">
         <span>${a.icon}</span>
         <span>${a.label}</span>
       </a>
-    `).join("");
+    `).join("") + (card.email ? `
+      <button type="button" class="vbtn" id="hud-copy-email-btn" data-copy-email="${ARCardApp.escapeHtml(card.email.trim())}" data-ev="click_email">
+        <span>&#128203;</span>
+        <span>Copy Email</span>
+      </button>
+    ` : "");
 
-    actionsEl.querySelectorAll("a[data-ev]").forEach((link) => {
-      link.onclick = () => ARCardApp.recordEvent(card.card_id, link.dataset.ev, sourceCode);
+    actionsEl.querySelectorAll("[data-ev]").forEach((link) => {
+      link.onclick = () => {
+        if (link.dataset.copyEmail) {
+          ARCardApp.copyText(link.dataset.copyEmail, `Copied email: ${link.dataset.copyEmail}`);
+        }
+        ARCardApp.recordEvent(card.card_id, link.dataset.ev, sourceCode);
+      };
     });
 
     document.getElementById("hud-full-link").href = `/card/${encodeURIComponent(card.card_id)}?src=${encodeURIComponent(sourceCode)}`;

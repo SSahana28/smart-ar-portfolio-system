@@ -91,7 +91,11 @@
         <p class="muted">{{ card.bio or "No summary provided." }}</p>
         <div class="flex gap-1 mt-2" style="flex-wrap:wrap;">
           {% if card.phone %}<a href="tel:{{ card.phone }}" class="btn btn-primary btn-sm tracked-action" data-ev="click_phone">&#128222; Call</a>{% endif %}
-          {% if card.email %}<a href="mailto:{{ card.email }}" class="btn btn-sm tracked-action" data-ev="click_email">&#9993; Email</a>{% endif %}
+          {% if card.email %}
+            <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ card.email | urlencode }}" target="_blank" rel="noopener" class="btn btn-sm tracked-action" data-ev="click_email">&#9993; Email (Gmail)</a>
+            <a href="mailto:{{ card.email }}" class="btn btn-sm tracked-action copy-email-on-click" data-email="{{ card.email }}" data-ev="click_email">&#9993; Mail App</a>
+            <button type="button" class="btn btn-sm tracked-action copy-email-btn" data-email="{{ card.email }}" data-ev="click_email">&#128203; Copy Email</button>
+          {% endif %}
           {% if card.linkedin %}<a href="{{ card.linkedin }}" target="_blank" rel="noopener" class="btn btn-sm tracked-action" data-ev="click_linkedin">LinkedIn</a>{% endif %}
           {% if card.github %}<a href="{{ card.github }}" target="_blank" rel="noopener" class="btn btn-sm tracked-action" data-ev="click_github">GitHub</a>{% endif %}
         </div>
@@ -175,7 +179,14 @@
         </div>
         <div class="grid" style="gap:8px; font-size:0.92rem;">
           {% if card.phone %}<div><span class="muted">Phone:</span> <a href="tel:{{ card.phone }}" class="tracked-action" data-ev="click_phone">{{ card.phone }}</a></div>{% endif %}
-          {% if card.email %}<div><span class="muted">Email:</span> <a href="mailto:{{ card.email }}" class="tracked-action" data-ev="click_email">{{ card.email }}</a></div>{% endif %}
+          {% if card.email %}
+            <div class="flex gap-1" style="align-items:center; flex-wrap:wrap;">
+              <span class="muted">Email:</span>
+              <a href="mailto:{{ card.email }}" class="tracked-action copy-email-on-click" data-email="{{ card.email }}" data-ev="click_email">{{ card.email }}</a>
+              <a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={{ card.email | urlencode }}" target="_blank" rel="noopener" class="btn btn-sm tracked-action" data-ev="click_email">Open in Gmail</a>
+              <button type="button" class="btn btn-sm tracked-action copy-email-btn" data-email="{{ card.email }}" data-ev="click_email">Copy Email</button>
+            </div>
+          {% endif %}
           {% if card.location %}<div><span class="muted">Location:</span> <a href="https://www.google.com/maps/search/?api=1&query={{ card.location | urlencode }}" target="_blank" rel="noopener" class="tracked-action" data-ev="click_location">{{ card.location }}</a></div>{% endif %}
           {% if card.website %}<div><span class="muted">Website:</span> <a href="{{ card.website }}" target="_blank" rel="noopener" class="tracked-action" data-ev="click_website">{{ card.website }}</a></div>{% endif %}
           {% if card.linkedin %}<div><span class="muted">LinkedIn:</span> <a href="{{ card.linkedin }}" target="_blank" rel="noopener" class="tracked-action" data-ev="click_linkedin">{{ card.linkedin }}</a></div>{% endif %}
@@ -271,6 +282,13 @@
 
     document.querySelectorAll(".tracked-action").forEach((el) => {
       el.addEventListener("click", () => ARCardApp.recordEvent(CARD_DATA.card_id, el.dataset.ev, src));
+    });
+
+    document.querySelectorAll(".copy-email-on-click, .copy-email-btn").forEach((el) => {
+      el.addEventListener("click", () => {
+        const em = el.dataset.email || CARD_DATA.email;
+        if (em) ARCardApp.copyText(em, `Copied email: ${em}`);
+      });
     });
 
     const vid = document.getElementById("intro-video");
