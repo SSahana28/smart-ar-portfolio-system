@@ -482,6 +482,20 @@ def _send_otp_email(to_email: str, user_name: str, otp: str) -> tuple[bool, str]
         return False, str(exc)
 
 
+def _lock_response(wait_sec: int) -> tuple[Response, int]:
+    """Return consistent HTTP 429 login cooldown response with retry_after seconds."""
+    sec = max(1, int(wait_sec))
+    return (
+        jsonify(
+            {
+                "error": f"Too many wrong sign-in attempts. Try after 2 min ({sec}s remaining).",
+                "retry_after": sec,
+            }
+        ),
+        429,
+    )
+
+
 @app.route("/api/auth/login", methods=["POST"])
 def api_auth_login() -> tuple[Response, int] | Response:
     """Sign in an individual owner with a 3-attempt / 2-minute lockout limit."""
@@ -496,15 +510,7 @@ def api_auth_login() -> tuple[Response, int] | Response:
             locked_dt = _parse_iso_utc(row["locked_until"] if "locked_until" in row.keys() else "")
             if locked_dt and locked_dt > now_dt:
                 wait_sec = max(1, int((locked_dt - now_dt).total_seconds()))
-                return (
-                    jsonify(
-                        {
-                            "error": f"Too many wrong sign-in attempts. Try after 2 min ({wait_sec}s remaining).",
-                            "retry_after": wait_sec,
-                        }
-                    ),
-                    429,
-                )
+                return _lock_response(wait_sec)
 
             if not check_password_hash(row["password_hash"], password):
                 prev_attempts = 0 if locked_dt else int(row["failed_login_attempts"] or 0)
@@ -516,15 +522,7 @@ def api_auth_login() -> tuple[Response, int] | Response:
                         (until_iso, row["id"]),
                     )
                     conn.commit()
-                    return (
-                        jsonify(
-                            {
-                                "error": "Too many wrong sign-in attempts. Try after 2 min.",
-                                "retry_after": LOGIN_LOCK_SECONDS,
-                            }
-                        ),
-                        429,
-                    )
+                    return _lock_response(LOGIN_LOCK_SECONDS)
                 conn.execute(
                     "UPDATE users SET failed_login_attempts = ?, locked_until = '' WHERE id = ?",
                     (next_attempts, row["id"]),
@@ -551,29 +549,12 @@ def api_auth_login() -> tuple[Response, int] | Response:
             entry = unknown.get(email, {"count": 0, "until": 0})
             now_ts = int(now_dt.timestamp())
             if int(entry.get("until", 0)) > now_ts:
-                wait_sec = int(entry["until"]) - now_ts
-                return (
-                    jsonify(
-                        {
-                            "error": f"Too many wrong sign-in attempts. Try after 2 min ({wait_sec}s remaining).",
-                            "retry_after": wait_sec,
-                        }
-                    ),
-                    429,
-                )
+                return _lock_response(int(entry["until"]) - now_ts)
             next_count = int(entry.get("count", 0)) + 1
             if next_count >= LOGIN_MAX_ATTEMPTS:
                 unknown[email] = {"count": 0, "until": now_ts + LOGIN_LOCK_SECONDS}
                 session["unknown_login_attempts"] = unknown
-                return (
-                    jsonify(
-                        {
-                            "error": "Too many wrong sign-in attempts. Try after 2 min.",
-                            "retry_after": LOGIN_LOCK_SECONDS,
-                        }
-                    ),
-                    429,
-                )
+                return _lock_response(LOGIN_LOCK_SECONDS)
             unknown[email] = {"count": next_count, "until": 0}
             session["unknown_login_attempts"] = unknown
             left = LOGIN_MAX_ATTEMPTS - next_count
