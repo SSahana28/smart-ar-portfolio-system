@@ -43,6 +43,10 @@ class SmartARPortfolioTests(unittest.TestCase):
         for icon_path in ("/static/icons/icon-192.png", "/static/icons/icon-512.png"):
             self.assertEqual(self.client.get(icon_path).status_code, 200)
 
+        for model in ("polyhedron", "torus", "cube", "dna"):
+            self.assertEqual(self.client.get(f"/static/models/{model}.obj").status_code, 200)
+            self.assertEqual(self.client.get(f"/static/models/{model}.mtl").status_code, 200)
+
     def test_team_profiles_isolation_and_entrance_gate(self) -> None:
         anon_home = self.client.get("/")
         self.assertIn(b"Sign In to Your Individual AR Portfolio Account", anon_home.data)
