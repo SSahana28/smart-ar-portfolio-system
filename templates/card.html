@@ -164,7 +164,7 @@
           <h3 style="margin:0;">3D Asset &amp; Intro Media (Module 08 / FR-10)</h3>
           <button type="button" class="btn btn-sm return-main-btn">&larr; Return to AR Card View</button>
         </div>
-        <p class="muted" style="font-size:0.85rem;">Drag to rotate the live 3D model ({{ card.model_preset }}):</p>
+        <p class="muted" style="font-size:0.85rem;">Drag to rotate the live Blender 5.3 3D model (<code>{{ card.model_preset }}.obj</code>):</p>
         <canvas id="card-3d-canvas" width="440" height="240" style="width:100%; max-width:440px; border-radius:14px; background:rgba(6,3,20,0.75); border:1px solid var(--border); cursor:grab;"></canvas>
         {% if card.video_url %}
           <h4 class="mt-2" style="margin-bottom:8px;">Introduction Video</h4>
@@ -213,7 +213,7 @@
 
       {% if not card.locked %}
       <div class="panel">
-        <h3 style="margin-top:0;">Interactive 3D Asset Preview</h3>
+        <h3 style="margin-top:0;">Interactive Blender 3D Asset</h3>
         <canvas id="side-3d-canvas" width="360" height="200" style="width:100%; border-radius:12px; background:rgba(6,3,20,0.75); border:1px solid var(--border); cursor:grab;"></canvas>
       </div>
       {% endif %}
