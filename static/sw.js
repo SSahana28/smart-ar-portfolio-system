@@ -1,9 +1,17 @@
-const CACHE_NAME = "smart-ar-pwa-v1";
+const CACHE_NAME = "smart-ar-pwa-v2";
 const STATIC_ASSETS = [
-  "/static/css/style.css?v=20261213e",
-  "/static/js/common.js?v=20261213e",
+  "/static/css/style.css?v=20261214a",
+  "/static/js/common.js?v=20261214a",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
+  "/static/models/polyhedron.obj",
+  "/static/models/polyhedron.mtl",
+  "/static/models/torus.obj",
+  "/static/models/torus.mtl",
+  "/static/models/cube.obj",
+  "/static/models/cube.mtl",
+  "/static/models/dna.obj",
+  "/static/models/dna.mtl",
   "/manifest.webmanifest",
 ];
 
