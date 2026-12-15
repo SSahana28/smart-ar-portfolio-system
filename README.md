@@ -11,4 +11,4 @@
 ```powershell
 .venv\Scripts\python.exe app.py
 ```
-Open `http://127.0.0.1:5055`
+Open `https://smart-ar-portfolio-system.vercel.app/`
